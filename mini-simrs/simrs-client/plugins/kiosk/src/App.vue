@@ -1,0 +1,1 @@
+<template><main><span>SIMRS · SELF SERVICE</span><h1>Ambil antrean</h1><p>Kiosk mandiri untuk pendaftaran dan nomor antrean pasien.</p><button>Mulai pendaftaran</button><small>Status: siap terhubung ke API backend SIMRS.</small></main></template>

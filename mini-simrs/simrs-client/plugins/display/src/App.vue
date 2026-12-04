@@ -1,0 +1,1 @@
+<template><main><header><span>SIMRS · DISPLAY</span><span>LOKET RAWAT JALAN</span></header><section><small>NOMOR DIPANGGIL</small><h1>A-024</h1><p>Silakan menuju Loket 03</p></section><footer>Terima kasih atas kunjungan Anda</footer></main></template>

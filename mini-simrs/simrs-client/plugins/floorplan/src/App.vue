@@ -1,0 +1,1 @@
+<template><main><span>SIMRS · PLUGIN</span><h1>Floorplan</h1><p>Tampilan denah fasilitas dan lokasi layanan. Aplikasi ini dibangun terpisah dan menggunakan backend SIMRS yang sama.</p><section><b>Denah belum dikonfigurasi</b><small>Hubungkan data lokasi melalui API SIMRS saat kontrak endpoint ditetapkan.</small></section></main></template>
