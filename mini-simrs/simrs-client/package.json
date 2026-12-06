@@ -5,6 +5,7 @@
   "workspaces": ["plugins/floorplan", "plugins/kiosk", "plugins/display"],
   "scripts": {
     "dev": "vite --config vite.frontend.config.js",
+    "dev:all": "node scripts/dev-all.js",
     "build": "vite build --config vite.frontend.config.js",
     "build:legacy": "vite build",
     "dev:floorplan": "npm --workspace plugins/floorplan run dev",
