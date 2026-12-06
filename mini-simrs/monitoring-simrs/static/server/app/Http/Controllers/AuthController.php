@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
+use App\Services\AuditService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -14,7 +16,7 @@ class AuthController extends Controller
         return response()->json(['csrf_token' => csrf_token()]);
     }
 
-    public function login(Request $request): JsonResponse
+    public function login(Request $request, AuditService $audit): JsonResponse
     {
         $credentials = $request->validate([
             'email' => ['required', 'email'],
@@ -31,18 +33,41 @@ class AuthController extends Controller
             ]);
         }
 
-        $request->session()->regenerate();
+        /** @var User $user */
+        $user = $request->user();
+        if (! $user->is_active) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
 
-        return response()->json(['user' => $request->user()]);
+            throw ValidationException::withMessages([
+                'email' => ['Akun Anda sedang dinonaktifkan. Hubungi administrator.'],
+            ]);
+        }
+
+        $request->session()->regenerate();
+        $user->load('organization');
+
+        $audit->record($user, 'auth.login', 'User', $user->id, "Login ke Monitoring SIMRS ({$user->role})", null, $request);
+
+        return response()->json(['user' => $user]);
     }
 
     public function me(Request $request): JsonResponse
     {
-        return response()->json(['user' => $request->user()]);
+        /** @var User $user */
+        $user = $request->user()->load('organization');
+
+        return response()->json(['user' => $user]);
     }
 
-    public function logout(Request $request): JsonResponse
+    public function logout(Request $request, AuditService $audit): JsonResponse
     {
+        /** @var User|null $user */
+        $user = $request->user();
+        if ($user) {
+            $audit->record($user, 'auth.logout', 'User', $user->id, 'Logout dari Monitoring SIMRS', null, $request);
+        }
+
         Auth::guard('web')->logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

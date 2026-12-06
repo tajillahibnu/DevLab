@@ -1,1 +1,120 @@
-<template><section class="overview"><div class="intro"><span>01 — SYSTEM PULSE</span><h2>Clarity for every<br><em>critical signal.</em></h2><p>Monitoring SIMRS adalah produk terpisah untuk mengawasi layanan, antrean, dan kesehatan backend secara real-time.</p></div><div class="grid"><article><small>API AVAILABILITY</small><strong>99.98<span>%</span></strong><div class="line"><i></i></div><p>Last 24 hours</p></article><article><small>ACTIVE SERVICES</small><strong>12<span>/12</span></strong><div class="service-list"><i></i><i></i><i></i><i></i></div><p>All services responding</p></article><article class="wide"><small>MONITORED PRODUCT</small><strong>SIMRS Client</strong><p>Frontend monitor ini berbagi backend Laravel SIMRS melalui kontrak API yang sudah ada, tetapi tidak dicampur dengan produk simrs-client.</p><span class="tag">BACKEND · STATIC/SERVER</span></article></div></section></template>
+<script setup lang="ts">
+import { onMounted, ref } from 'vue';
+import { apiFetch, formatDateTime } from '../lib/api';
+
+const loading = ref(true);
+const error = ref('');
+const data = ref<{
+  summary: {
+    organizations_total: number;
+    installations_total: number;
+    installations_active: number;
+    installations_online: number;
+    installations_offline: number;
+    orders_pending: number;
+    activations_total: number;
+  };
+  recent_activations: any[];
+  recent_balance_resets: any[];
+} | null>(null);
+
+async function loadOverview() {
+  loading.value = true;
+  error.value = '';
+  try {
+    data.value = await apiFetch('/api/dashboard/overview');
+  } catch (err: any) {
+    error.value = err.message;
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(loadOverview);
+</script>
+
+<template>
+  <section class="panel-stack">
+    <p v-if="error" class="alert-error">{{ error }}</p>
+    <p v-else-if="loading" class="muted-note">Memuat ringkasan sistem...</p>
+
+    <template v-else-if="data">
+      <div class="kpi-grid">
+        <article class="kpi-card">
+          <small>KLINIK & RUMAH SAKIT</small>
+          <strong>{{ data.summary.organizations_total }}</strong>
+          <p>Faskes terdaftar di sistem</p>
+        </article>
+        <article class="kpi-card">
+          <small>INSTALASI AKTIF</small>
+          <strong>{{ data.summary.installations_active }}<span>/{{ data.summary.installations_total }}</span></strong>
+          <p>Online: {{ data.summary.installations_online }} · Offline LAN: {{ data.summary.installations_offline }}</p>
+        </article>
+        <article class="kpi-card">
+          <small>ORDER MENUNGGU VERIFIKASI</small>
+          <strong>{{ data.summary.orders_pending }}</strong>
+          <p>Perlu pengecekan pembayaran</p>
+        </article>
+        <article class="kpi-card">
+          <small>TOTAL AKTIVASI DITERBITKAN</small>
+          <strong>{{ data.summary.activations_total }}</strong>
+          <p>Secret offline & link claim online</p>
+        </article>
+      </div>
+
+      <div class="two-col">
+        <section class="surface-card">
+          <div class="card-head">
+            <h3>Aktivasi Terbaru</h3>
+            <span class="pill">ES256 SIGNED</span>
+          </div>
+          <p v-if="!data.recent_activations.length" class="muted-note">Belum ada aktivasi diterbitkan.</p>
+          <table v-else class="data-table">
+            <thead>
+              <tr>
+                <th>Kode</th>
+                <th>Faskes / Instalasi</th>
+                <th>Jalur</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="act in data.recent_activations" :key="act.id">
+                <td><code>{{ act.activation_code }}</code></td>
+                <td>{{ act.installation?.organization?.name }} · {{ act.installation?.name }}</td>
+                <td>{{ act.channel }}</td>
+                <td><span class="status-badge" :data-status="act.status">{{ act.status }}</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="surface-card">
+          <div class="card-head">
+            <h3>Riwayat Reset Saldo Sisa</h3>
+            <span class="pill">AUDIT FINANCE</span>
+          </div>
+          <p v-if="!data.recent_balance_resets.length" class="muted-note">Belum ada catatan penghapusan saldo sisa.</p>
+          <table v-else class="data-table">
+            <thead>
+              <tr>
+                <th>Instalasi</th>
+                <th>Saldo Sebelum</th>
+                <th>Catatan Penanganan</th>
+                <th>Waktu</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in data.recent_balance_resets" :key="row.id">
+                <td>{{ row.installation?.name }}</td>
+                <td>{{ row.balance_before }} → 0</td>
+                <td>{{ row.handling_note }}</td>
+                <td>{{ formatDateTime(row.created_at) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </template>
+  </section>
+</template>

@@ -18,7 +18,25 @@ Tujuan awal adalah menyiapkan arsitektur frontend terlebih dahulu, lalu mengemba
 
 ## Arah produk
 
-SIMRS dirancang sebagai produk yang dapat ditawarkan ke rumah sakit lain. Setiap rumah sakit dapat memiliki tenant dan konfigurasi sendiri. Skema komersial yang dibahas mencakup lisensi atau saldo, tetapi aturan harga, masa aktif, batas pemakaian, dan mekanisme penagihan belum ditetapkan.
+SIMRS dirancang sebagai produk komersial yang dapat ditawarkan ke lebih dari satu klinik atau rumah sakit. Setiap rumah sakit/klinik memiliki konfigurasi dan status aktivasi paket masing-masing.
+
+Peran dua aplikasi dalam siklus aktivasi dan komersial:
+
+- **`monitoring-simrs`**: digunakan oleh pengelola produk/operator (dengan autentikasi dan RBAC internal 9 peran: `superadmin`, `admin`, `owner`, `finance`, `marketing`, `software`, `hardware`, `client`, `teknisi`) untuk mengelola klien/instalasi, paket, verifikasi pembayaran, serta menerbitkan aktivasi `simrs-client`.
+  - Alur aktivasi mendukung **mode offline-first** (untuk rumah sakit dengan server jaringan lokal saja) dan **mode online** dengan **2 jalur**:
+    1. **Jalur Offline (Manual Claim)**: `simrs-client` menghasilkan kode permintaan/identitas instalasi → operator memprosesnya di `monitoring-simrs` menjadi **secret data / token aktivasi ter-sign** → dikirim ke IT RS untuk diinput/diunggah ke `simrs-client`. Mode offline **hanya menggunakan paket masa berlaku (kontrak)** tanpa pemotongan saldo per pasien.
+    2. **Jalur Online (Direct / Link Claim & Sinkronisasi)**: jika server `simrs-client` terhubung internet, aktivasi dapat dilakukan melalui **link / direct claim**, dan mendukung **mode saldo** (pemotongan saldo tersinkronisasi antara `simrs-client` ↔ `monitoring-simrs`) maupun mode kontrak bulanan.
+- **`simrs-client`**: aplikasi operasional yang **di-install di masing-masing rumah sakit/klinik** (on-premise) dan mengonsumsi hasil aktivasi untuk membuka fitur sesuai paket yang dibeli.
+
+Skema komersial yang direncanakan mencakup dua skenario:
+
+1. **Berbasis Saldo (Khusus Mode Online)**: saldo dikurangi per siklus layanan pasien secara idempoten (1 kali per kunjungan/*encounter*), dipicu saat **pemeriksaan dokter, pengisian SOAP, dan pembaruan rekam medis pasien** selesai/terjadi, dan disinkronkan ke `monitoring-simrs`.
+2. **Berbasis Kontrak / Masa Berlaku (Online & Offline)**: masa aktif berbasis periode waktu (catatan aktivasi hingga tanggal kedaluwarsa) dengan jumlah pasien tidak dibatasi selama kontrak berlaku.
+3. **Penanganan Saldo Sisa**: jika terjadi penggantian/pembaruan paket, saldo sisa tidak otomatis digabung ke paket baru melainkan **dihapus/di-reset** dari saldo aktif dan diselesaikan di luar sistem; sistem wajib menyimpan **riwayat perubahan dan catatan penanganan saldo sisa**.
+
+Mekanisme penegakan (enforcement) atas status aktivasi/saldo difokuskan pada **penguncian sistem cetak**: ketika paket tidak aktif atau saldo habis, seluruh penggunaan fitur cetak pada `simrs-client` akan dikunci.
+
+Tahap awal pengembangan difokuskan untuk **menyusun layanan dasar klinis dan operasional terlebih dahulu tanpa integrasi SATUSEHAT dan BPJS Kesehatan**, hingga seluruh alur inti di klinik maupun rumah sakit berjalan normal.
 
 Modul yang disebut dalam ruang lingkup awal:
 
@@ -69,28 +87,18 @@ Laravel berada di `static/server` pada masing-masing aplikasi. Perintah `npm run
 - Tetapkan batas modul agar modul dapat dikembangkan secara mandiri.
 - Rancang integrasi lintas modul melalui kontrak data/API yang jelas, bukan dengan ketergantungan tersembunyi.
 - Rancang dukungan multi-tenant dengan isolasi data, konfigurasi tenant, dan kontrol akses yang eksplisit sebelum fitur tenant dipakai di produksi.
-- Jangan menganggap kebutuhan lisensi/saldo sudah selesai dirancang; model bisnisnya masih perlu dirinci.
+- Jangan menganggap desain teknis lisensi/saldo/aktivasi sudah selesai seluruhnya; detail aturan pemotongan saldo, proteksi anti-tampering/anti-replay, dan mekanisme penguncian cetak masih perlu dirinci sebelum implementasi produksi.
+- Pada tahap awal, hindari membangun integrasi SATUSEHAT dan BPJS terlebih dahulu, namun jaga desain entitas inti (`Patient`, `Encounter/Kunjungan`, master referensi) agar tetap siap diekstensi di fase berikutnya.
 
-## Arah UI Monitoring SIMRS
+## Arah UI & Sistem Desain
 
-Halaman login Monitoring SIMRS mengikuti komposisi referensi portal pada gambar yang diberikan pengguna:
+Seluruh panduan palet warna (6 pastel *Medica UI Kit*, token mode terang/gelap, standar kontras WCAG AA, tipografi, dan pola komponen yang diadaptasi dari `worklist/src/features/hris`) didokumentasikan terpusat pada [PALET-WARNA-DAN-UI.md](file:///D:/kantor/development/ID-Grow/DevLab/mini-simrs/PALET-WARNA-DAN-UI.md).
 
-- Halaman memakai area viewport penuh.
-- Informasi identitas, headline, dan indikator kepercayaan berada di sisi kiri.
-- Form login tampil pada panel terang di sisi kanan.
-- Latar belakang terasa ringan dan lapang, dengan dekorasi geometris kecil.
-- Gunakan palet pastel dari referensi style guide:
-  - Biru muda: `#BCE3FF`
-  - Mint: `#C4F4E4`
-  - Lavender: `#D8D4FE`
-  - Merah muda: `#FFD0E1`
-  - Kuning pucat: `#F6F2A9`
-  - Peach: `#FEE1C5`
-- Teks utama menggunakan warna gelap yang mudah dibaca. Aksen perlu dibatasi agar antarmuka tetap tenang dan sesuai konteks rumah sakit.
-- Hindari dominasi warna jingga terang dari contoh portal pada screenshot laptop. Gunakan komposisi dan hierarki layout referensi, dengan warna pastel yang ditentukan.
-- Pada layar kecil, susun konten dan form secara vertikal tanpa menghilangkan keterbacaan.
+Ringkasan untuk halaman login Monitoring SIMRS ([LoginView.vue](file:///D:/kantor/development/ID-Grow/DevLab/mini-simrs/monitoring-simrs/src/views/LoginView.vue)):
 
-Implementasi saat ini berada di `monitoring-simrs/src/views/LoginView.vue` dan `monitoring-simrs/src/style.css`. Periksa keadaan file yang terbaru sebelum mengubahnya, karena sesi sebelumnya sudah melakukan beberapa iterasi desain.
+- Halaman memakai area viewport penuh dengan komposisi 2 kolom (identitas & indikator kepercayaan di kiri, panel login terang di kanan).
+- Menggunakan 6 warna pastel utama (`#BCE3FF`, `#C4F4E4`, `#D8D4FE`, `#FFD0E1`, `#F6F2A9`, `#FEE1C5`) sebagai aksen geometris dan tinta gelap `#18384F` untuk keterbacaan.
+- Pada layar kecil, konten dan form disusun vertikal tanpa menghilangkan keterbacaan.
 
 ## Fungsionalitas login
 
@@ -116,9 +124,12 @@ Jangan menghapus atau mengganti alur autentikasi saat mengubah tampilan tanpa me
 
 ## Keputusan yang masih terbuka
 
-- Detail pemisahan dan kontrak data antar modul SIMRS.
-- Strategi isolasi tenant pada database dan API.
-- Model lisensi atau saldo, termasuk siklus tagihan dan penegakan akses.
-- Daftar hak akses, peran, dan batas akses operasional tiap rumah sakit.
+- Detail pemisahan dan kontrak data antar modul SIMRS serta *core entities* bersama.
+- Definisi operasional "status online/offline" pada `monitoring-simrs` tanpa mekanisme *heartbeat* periodik (apakah berupa mode konektivitas instalasi atau status *last-seen* pasif saat aktivasi/claim).
+- Skema RBAC (daftar peran & izin) untuk operator internal `monitoring-simrs`, serta daftar hak akses, peran, dan audit trail medis di `simrs-client`.
+- Detail kriptografi protokol aktivasi (`monitoring-simrs` ↔ `simrs-client`): format *request code* dari `simrs-client` (termasuk laporan saldo terakhir saat offline), format *signed secret data* (Ed25519) vs *direct claim link*, serta mekanisme *anti-replay*.
+- Aturan presisi model saldo vs kontrak bulanan: mekanisme idempotensi saat pengisian/revisi/addendum SOAP, perilaku pada kasus batal/multi-poli, serta ada/tidaknya *grace quota* atau peringatan sebelum cetak terkunci.
+- Arsitektur sistem cetak (`simrs-client`) yang akan dikunci (PDF backend, direct thermal/ESC-POS untuk kiosk & etiket farmasi, serta proteksi agar tidak mudah di-bypass via browser print).
+- Strategi integrasi lanjutan (SATUSEHAT & BPJS) setelah seluruh alur layanan dasar stabil.
 - Strategi deployment, backup, observability, dan pemulihan gangguan.
 - Detail desain final dan validasi visual lintas ukuran layar untuk seluruh aplikasi.
