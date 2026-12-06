@@ -1,1 +1,13 @@
-*{box-sizing:border-box}body{margin:0;background:#f5f1e9;color:#252e2a;font-family:Georgia,serif}main{min-height:100vh;padding:34px 5vw;display:flex;flex-direction:column}header,footer{display:flex;justify-content:space-between;font:11px monospace;letter-spacing:.12em;color:#718076}section{text-align:center;margin:auto}small{font:12px monospace;letter-spacing:.16em;color:#738278}h1{font-size:clamp(100px,24vw,270px);line-height:.8;letter-spacing:-.1em;margin:38px 0 25px;color:#315c4f}p{font-size:clamp(18px,3vw,30px);margin:0}footer{justify-content:center}
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+* { box-sizing: border-box; }
+body { margin: 0; background: #0f1e2e; color: #eef5fb; font-family: 'Plus Jakarta Sans', sans-serif; }
+main { min-height: 100vh; padding: 34px 5vw; display: flex; flex-direction: column; }
+header, footer { display: flex; justify-content: space-between; font: 12px 'IBM Plex Mono', monospace; letter-spacing: .1em; color: #96b0c6; }
+section {
+  text-align: center; margin: auto; padding: 48px 56px; border-radius: 26px;
+  background: #172a3e; border: 1px solid #243d56; box-shadow: 0 24px 60px rgba(0, 0, 0, .28);
+}
+small { display: inline-block; padding: 5px 14px; border-radius: 999px; background: #d8d4fe; color: #18384f; font: 12px 'IBM Plex Mono', monospace; font-weight: 600; letter-spacing: .12em; }
+h1 { font-size: clamp(90px, 20vw, 220px); line-height: .9; letter-spacing: -.06em; margin: 28px 0 18px; color: #bce3ff; }
+p { font-size: clamp(18px, 2.8vw, 30px); margin: 0; color: #c4f4e4; font-weight: 600; }
+footer { justify-content: center; }

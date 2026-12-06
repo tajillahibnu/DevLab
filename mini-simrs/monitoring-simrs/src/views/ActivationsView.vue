@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
+import AppModal from '../components/AppModal.vue';
+import { HisGroupField, HisSelect, HisTextArea, HisTextField } from '../components/his';
 import { apiFetch, formatDateTime, hasPermission } from '../lib/api';
+
+const showIssueModal = ref(false);
+const issueGroupPopup = ref<'order' | 'payload' | null>(null);
 
 const orders = ref<any[]>([]);
 const activations = ref<any[]>([]);
@@ -9,6 +14,8 @@ const signingKeys = ref<any[]>([]);
 const error = ref('');
 const notice = ref('');
 const issuedOutput = ref<{ activation: any; claim_token: string | null } | null>(null);
+const revokingAct = ref<any>(null);
+const revokeReason = ref('');
 
 const form = reactive({
   order_id: '' as string | number,
@@ -66,6 +73,8 @@ async function issueActivation() {
     issuedOutput.value = res;
     form.request_code_raw = '';
     form.remaining_balance_handling_note = '';
+    showIssueModal.value = false;
+    issueGroupPopup.value = null;
     notice.value = `Aktivasi ${res.activation.activation_code} berhasil diterbitkan.`;
     await loadAll();
   } catch (err: any) {
@@ -74,15 +83,20 @@ async function issueActivation() {
 }
 
 async function revokeActivation(act: any) {
-  const reason = window.prompt(`Masukkan alasan pencabutan aktivasi ${act.activation_code}:`);
-  if (!reason) return;
+  revokingAct.value = act;
+  revokeReason.value = '';
+}
+
+async function submitRevoke() {
+  if (!revokingAct.value || !revokeReason.value.trim()) return;
   error.value = '';
   try {
-    await apiFetch(`/api/activations/${act.id}/revoke`, {
+    await apiFetch(`/api/activations/${revokingAct.value.id}/revoke`, {
       method: 'POST',
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify({ reason: revokeReason.value.trim() }),
     });
-    notice.value = `Aktivasi ${act.activation_code} dicabut.`;
+    notice.value = `Aktivasi ${revokingAct.value.activation_code} dicabut.`;
+    revokingAct.value = null;
     await loadAll();
   } catch (err: any) {
     error.value = err.message;
@@ -123,46 +137,6 @@ onMounted(loadAll);
     <p v-if="error" class="alert-error">{{ error }}</p>
     <p v-if="notice" class="alert-success">{{ notice }}</p>
 
-    <form v-if="hasPermission('activations.issue')" class="surface-card form-card" @submit.prevent="issueActivation">
-      <h3>Terbitkan Secret Data / Link Aktivasi</h3>
-      <div class="form-grid">
-        <label>Order Terverifikasi
-          <select v-model="form.order_id" required @change="syncChannelDefault">
-            <option v-if="!verifiedOrders.length" value="" disabled>Belum ada order terverifikasi</option>
-            <option v-for="ord in verifiedOrders" :key="ord.id" :value="ord.id">
-              {{ ord.order_number }} · {{ ord.organization?.name }} · {{ ord.installation?.name }} ({{ ord.installation?.connectivity_mode }}) — {{ ord.package?.name }}
-            </option>
-          </select>
-        </label>
-
-        <label>Jalur Aktivasi
-          <select v-model="form.channel">
-            <option value="offline_secret">Secret Data Offline (Copy / File .lic)</option>
-            <option value="online_link" :disabled="selectedOrder?.installation?.connectivity_mode === 'offline'">
-              Link / Token Claim Online
-            </option>
-          </select>
-        </label>
-      </div>
-
-      <label>Request Code dari simrs-client (Opsional — Base64URL/JSON)
-        <textarea v-model.trim="form.request_code_raw" rows="2" placeholder="Tempel request code dari server RS jika ada"></textarea>
-      </label>
-
-      <label>
-        Catatan Penanganan Saldo Sisa
-        <span v-if="requiresBalanceNote" class="req-badge">WAJIB — Sisa saldo saat ini: {{ selectedOrder?.installation?.current_balance }}</span>
-        <textarea
-          v-model.trim="form.remaining_balance_handling_note"
-          rows="2"
-          :required="requiresBalanceNote"
-          placeholder="Contoh: Sisa saldo dihapus & diselesaikan manual via potongan invoice / kompensasi finance."
-        ></textarea>
-      </label>
-
-      <button class="btn-primary" type="submit" :disabled="!verifiedOrders.length">Generate Aktivasi ES256</button>
-    </form>
-
     <div v-if="issuedOutput" class="secret-banner">
       <strong>Hasil Aktivasi ({{ issuedOutput.activation.activation_code }}):</strong>
       <div v-if="issuedOutput.claim_token" class="token-box">
@@ -179,7 +153,10 @@ onMounted(loadAll);
     </div>
 
     <section class="surface-card">
-      <div class="card-head"><h3>Riwayat Aktivasi ({{ activations.length }})</h3></div>
+      <div class="card-head">
+        <h3>Riwayat Aktivasi ({{ activations.length }})</h3>
+        <button v-if="hasPermission('activations.issue')" type="button" class="btn-primary" @click="showIssueModal = true">+ Terbitkan Aktivasi ES256</button>
+      </div>
       <table class="data-table">
         <thead>
           <tr><th>Kode & Seq</th><th>Instalasi</th><th>Paket & Berlaku</th><th>Jalur</th><th>Status</th><th>Aksi</th></tr>
@@ -241,5 +218,93 @@ onMounted(loadAll);
         </div>
       </section>
     </div>
+
+    <AppModal :open="showIssueModal" title="Terbitkan Aktivasi ES256" @close="showIssueModal = false; issueGroupPopup = null">
+      <div class="form-card">
+        <HisGroupField
+          title="1. Order Terverifikasi & Jalur Aktivasi"
+          :has-data="Boolean(form.order_id)"
+          badge="Wajib"
+          :items="[
+            { label: 'Order', value: selectedOrder ? `${selectedOrder.order_number} · ${selectedOrder.organization?.name}` : 'Belum dipilih' },
+            { label: 'Jalur Aktivasi', value: form.channel === 'offline_secret' ? 'Secret Data Offline (.lic)' : 'Link / Token Claim Online' },
+          ]"
+          @open="issueGroupPopup = 'order'"
+        />
+        <HisGroupField
+          title="2. Request Code & Penanganan Saldo Sisa"
+          :has-data="Boolean(form.request_code_raw || form.remaining_balance_handling_note)"
+          :badge="requiresBalanceNote ? 'Wajib' : undefined"
+          :items="[
+            { label: 'Request Code', value: form.request_code_raw ? `${form.request_code_raw.slice(0, 32)}...` : '-' },
+            { label: 'Catatan Saldo Sisa', value: form.remaining_balance_handling_note || '-' },
+          ]"
+          @open="issueGroupPopup = 'payload'"
+        />
+      </div>
+      <template #footer>
+        <button type="button" class="btn-outline-dark" @click="showIssueModal = false; issueGroupPopup = null">Batal</button>
+        <button type="button" class="btn-primary" :disabled="!verifiedOrders.length" @click="issueActivation">Generate Aktivasi ES256</button>
+      </template>
+    </AppModal>
+
+    <AppModal
+      :open="Boolean(issueGroupPopup)"
+      nested
+      show-back
+      :title="issueGroupPopup === 'order' ? 'Order & Jalur Aktivasi' : 'Request Code & Penanganan Saldo'"
+      @back="issueGroupPopup = null"
+      @close="issueGroupPopup = null"
+    >
+      <div v-if="issueGroupPopup === 'order'" class="form-card">
+        <HisSelect
+          v-model="form.order_id"
+          label="Order Terverifikasi"
+          placeholder="Belum ada order terverifikasi"
+          searchable
+          :options="verifiedOrders.map((ord) => ({ value: ord.id, label: `${ord.order_number} · ${ord.organization?.name}`, subtitle: `${ord.installation?.name} (${ord.installation?.connectivity_mode}) — ${ord.package?.name}` }))"
+          @select="syncChannelDefault"
+        />
+        <HisSelect
+          v-model="form.channel"
+          label="Jalur Aktivasi"
+          :options="[
+            { value: 'offline_secret', label: 'Secret Data Offline', subtitle: 'Copy payload / File .lic' },
+            { value: 'online_link', label: 'Link / Token Claim Online', subtitle: 'Sinkronisasi internet', disabled: selectedOrder?.installation?.connectivity_mode === 'offline' },
+          ]"
+        />
+      </div>
+      <div v-else-if="issueGroupPopup === 'payload'" class="form-card">
+        <HisTextArea
+          v-model.trim="form.request_code_raw"
+          label="Request Code dari simrs-client (Opsional)"
+          placeholder="Tempel request code Base64URL/JSON dari server RS jika ada"
+          :rows="2"
+        />
+        <div>
+          <span v-if="requiresBalanceNote" class="req-badge" style="margin-left:0;margin-bottom:4px;display:inline-block">WAJIB — Sisa saldo saat ini: {{ selectedOrder?.installation?.current_balance }}</span>
+          <HisTextArea
+            v-model.trim="form.remaining_balance_handling_note"
+            label="Catatan Penanganan Saldo Sisa"
+            placeholder="Contoh: Sisa saldo dihapus & diselesaikan manual via potongan invoice / kompensasi finance."
+            :rows="2"
+            :required="requiresBalanceNote"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <button type="button" class="btn-primary" @click="issueGroupPopup = null">Simpan Bagian</button>
+      </template>
+    </AppModal>
+
+    <AppModal :open="Boolean(revokingAct)" :title="`Cabut Aktivasi ${revokingAct?.activation_code || ''}`" @close="revokingAct = null">
+      <form id="mon-revoke-form" class="form-card" @submit.prevent="submitRevoke">
+        <HisTextField v-model.trim="revokeReason" label="Alasan Pencabutan" placeholder="Contoh: Pergantian server / refund order" required />
+      </form>
+      <template #footer>
+        <button type="button" class="btn-outline-dark" @click="revokingAct = null">Batal</button>
+        <button type="submit" form="mon-revoke-form" class="btn-primary">Konfirmasi Cabut</button>
+      </template>
+    </AppModal>
   </section>
 </template>

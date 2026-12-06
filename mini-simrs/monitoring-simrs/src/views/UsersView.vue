@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
+import AppModal from '../components/AppModal.vue';
+import { HisSelect, HisTextField } from '../components/his';
 import { apiFetch, hasPermission } from '../lib/api';
+
+const showUserModal = ref(false);
 
 const users = ref<any[]>([]);
 const organizations = ref<any[]>([]);
@@ -46,6 +50,7 @@ async function createUser() {
     form.name = '';
     form.email = '';
     form.password = '';
+    showUserModal.value = false;
     notice.value = 'Pengguna baru berhasil ditambahkan.';
     await loadAll();
   } catch (err: any) {
@@ -74,29 +79,11 @@ onMounted(loadAll);
     <p v-if="error" class="alert-error">{{ error }}</p>
     <p v-if="notice" class="alert-success">{{ notice }}</p>
 
-    <form v-if="hasPermission('users.manage')" class="surface-card form-card" @submit.prevent="createUser">
-      <h3>Tambah Pengguna & Peran RBAC</h3>
-      <div class="form-grid">
-        <label>Nama<input v-model.trim="form.name" required /></label>
-        <label>Email<input v-model.trim="form.email" type="email" required /></label>
-        <label>Kata Sandi (min 8 karakter)<input v-model="form.password" type="password" required minlength="8" /></label>
-        <label>Peran (RBAC)
-          <select v-model="form.role">
-            <option v-for="(info, key) in rolesMap" :key="key" :value="key">{{ info.label }}</option>
-          </select>
-        </label>
-        <label v-if="form.role === 'client'">Organisasi RS/Klinik (Wajib untuk Client)
-          <select v-model="form.organization_id" required>
-            <option value="" disabled>Pilih Faskes</option>
-            <option v-for="org in organizations" :key="org.id" :value="org.id">{{ org.name }}</option>
-          </select>
-        </label>
-      </div>
-      <button class="btn-primary" type="submit">Simpan Pengguna</button>
-    </form>
-
     <section class="surface-card">
-      <div class="card-head"><h3>Daftar Pengguna ({{ users.length }})</h3></div>
+      <div class="card-head">
+        <h3>Daftar Pengguna ({{ users.length }})</h3>
+        <button v-if="hasPermission('users.manage')" type="button" class="btn-primary" @click="showUserModal = true">+ Tambah Pengguna</button>
+      </div>
       <table class="data-table">
         <thead>
           <tr><th>Nama</th><th>Email</th><th>Peran</th><th>Scope Faskes</th><th>Status</th><th>Aksi</th></tr>
@@ -136,5 +123,30 @@ onMounted(loadAll);
         </tbody>
       </table>
     </section>
+
+    <AppModal :open="showUserModal" title="Tambah Pengguna & Peran RBAC" @close="showUserModal = false">
+      <form id="mon-user-form" class="form-card" @submit.prevent="createUser">
+        <HisTextField v-model.trim="form.name" label="Nama Pengguna" placeholder="Nama lengkap" required />
+        <HisTextField v-model.trim="form.email" type="email" label="Email" placeholder="nama@organisasi.id" required />
+        <HisTextField v-model="form.password" type="password" show-password-toggle :clearable="false" minlength="8" label="Kata Sandi (min 8 karakter)" required />
+        <HisSelect
+          v-model="form.role"
+          label="Peran (RBAC)"
+          :options="Object.entries(rolesMap).map(([key, info]) => ({ value: key, label: info.label, subtitle: info.scope }))"
+        />
+        <HisSelect
+          v-if="form.role === 'client'"
+          v-model="form.organization_id"
+          label="Organisasi RS/Klinik (Wajib untuk Client)"
+          placeholder="Pilih Faskes"
+          searchable
+          :options="organizations.map((org) => ({ value: org.id, label: org.name, subtitle: org.code }))"
+        />
+      </form>
+      <template #footer>
+        <button type="button" class="btn-outline-dark" @click="showUserModal = false">Batal</button>
+        <button type="submit" form="mon-user-form" class="btn-primary">Simpan Pengguna</button>
+      </template>
+    </AppModal>
   </section>
 </template>

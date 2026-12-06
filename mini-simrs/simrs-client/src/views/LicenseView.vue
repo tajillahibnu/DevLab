@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
+import { KeyRound, RefreshCw, ShieldCheck, Upload } from 'lucide-vue-next';
+import { HisSelect, HisTextArea, HisTextField } from '../components/his';
 import { apiFetch, refreshPrintStatus } from '../lib/api';
 
 const statusData = ref<any>(null);
@@ -24,10 +26,7 @@ const onlineClaimToken = ref('');
 async function loadAll() {
   error.value = '';
   try {
-    const [st, led] = await Promise.all([
-      apiFetch('/api/license/status'),
-      apiFetch('/api/license/ledgers'),
-    ]);
+    const [st, led] = await Promise.all([apiFetch('/api/license/status'), apiFetch('/api/license/ledgers')]);
     statusData.value = st;
     ledgers.value = led.ledgers;
     outbox.value = led.outbox;
@@ -44,7 +43,6 @@ async function loadAll() {
 
 async function saveConfig() {
   error.value = '';
-  notice.value = '';
   try {
     await apiFetch('/api/license/config', { method: 'PATCH', body: JSON.stringify(configForm) });
     configForm.api_token = '';
@@ -68,14 +66,13 @@ async function generateReqCode() {
 
 async function activateOffline() {
   error.value = '';
-  notice.value = '';
   try {
     await apiFetch('/api/license/activate-offline', {
       method: 'POST',
       body: JSON.stringify({ signed_payload: offlinePayload.value, public_key_pem: configForm.public_key_pem || null }),
     });
     offlinePayload.value = '';
-    notice.value = 'Lisensi berhasil diaktifkan secara offline (ES256 terverifikasi).';
+    notice.value = 'Lisensi diaktifkan secara offline (ES256 terverifikasi).';
     await loadAll();
     await refreshPrintStatus();
   } catch (err: any) {
@@ -92,12 +89,8 @@ async function handleLicUpload(event: Event) {
 
 async function claimOnline() {
   error.value = '';
-  notice.value = '';
   try {
-    await apiFetch('/api/license/claim-online', {
-      method: 'POST',
-      body: JSON.stringify({ claim_token: onlineClaimToken.value }),
-    });
+    await apiFetch('/api/license/claim-online', { method: 'POST', body: JSON.stringify({ claim_token: onlineClaimToken.value }) });
     onlineClaimToken.value = '';
     notice.value = 'Aktivasi online berhasil di-claim.';
     await loadAll();
@@ -123,57 +116,67 @@ onMounted(loadAll);
 
 <template>
   <section class="stack">
-    <p v-if="error" class="alert-err">{{ error }}</p>
-    <p v-if="notice" class="alert-ok">{{ notice }}</p>
-
-    <div class="card" v-if="statusData">
-      <h3>Status Lisensi & Print Gate</h3>
-      <div class="kpi-row">
-        <div><small>UID INSTALASI</small><strong>{{ statusData.setting.installation_uid }}</strong></div>
-        <div><small>MODE</small><strong>{{ statusData.setting.connectivity_mode.toUpperCase() }}</strong></div>
-        <div><small>STATUS LISENSI</small><strong>{{ statusData.setting.license_status.toUpperCase() }}</strong></div>
+    <div class="kpi-grid" v-if="statusData">
+      <div class="kpi-card">
+        <span class="icon-squircle" data-tone="blue"><KeyRound :size="20" /></span>
+        <div><small>UID INSTALASI</small><strong class="mono-num" style="font-size:15px">{{ statusData.setting.installation_uid }}</strong><span class="meta">Identitas server lokal</span></div>
+      </div>
+      <div class="kpi-card">
+        <span class="icon-squircle" data-tone="lavender"><ShieldCheck :size="20" /></span>
+        <div><small>MODE KONEKTIVITAS</small><strong>{{ statusData.setting.connectivity_mode.toUpperCase() }}</strong><span class="meta">Offline LAN vs Online</span></div>
+      </div>
+      <div class="kpi-card">
+        <span class="icon-squircle" :data-tone="statusData.setting.license_status === 'active' ? 'mint' : 'pink'"><ShieldCheck :size="20" /></span>
+        <div><small>STATUS LISENSI</small><strong>{{ statusData.setting.license_status.toUpperCase() }}</strong><span class="meta">Print Gate otomatis</span></div>
+      </div>
+      <div class="kpi-card">
+        <span class="icon-squircle" data-tone="peach"><RefreshCw :size="20" /></span>
         <div>
           <small>KUOTA / BERLAKU</small>
-          <strong>
-            {{ statusData.setting.active_plan_type === 'balance' ? `${statusData.setting.local_balance} kunjungan` : (statusData.setting.expires_at ? new Date(statusData.setting.expires_at).toLocaleDateString('id-ID') : 'Belum aktif') }}
-          </strong>
+          <strong>{{ statusData.setting.active_plan_type === 'balance' ? `${statusData.setting.local_balance} kunjungan` : (statusData.setting.expires_at ? new Date(statusData.setting.expires_at).toLocaleDateString('id-ID') : 'Belum aktif') }}</strong>
+          <span class="meta">Outbox pending: {{ statusData.outbox_pending }}</span>
         </div>
       </div>
     </div>
 
+    <p v-if="error" class="alert-err">{{ error }}</p>
+    <p v-if="notice" class="alert-ok">{{ notice }}</p>
+
     <div class="two-col">
       <form class="card form-stack" @submit.prevent="saveConfig">
         <h3>1. Identitas Server & Kunci Publik ES256</h3>
-        <label>Nama Faskes<input v-model.trim="configForm.facility_name" required /></label>
-        <label>Installation UID (samakan dengan monitoring-simrs)<input v-model.trim="configForm.installation_uid" required /></label>
-        <label>Mode Konektivitas
-          <select v-model="configForm.connectivity_mode">
-            <option value="offline">Offline LAN (Kontrak Masa Berlaku)</option>
-            <option value="online">Online Internet (Saldo & Kontrak)</option>
-          </select>
-        </label>
-        <label>URL Monitoring SIMRS (untuk mode online)<input v-model.trim="configForm.monitoring_base_url" placeholder="http://127.0.0.1:8001" /></label>
-        <label>API Token Sinkronisasi (opsional, untuk potong saldo online)<input v-model.trim="configForm.api_token" placeholder="Tempel jika merotasi token" /></label>
-        <label>Public Key PEM ES256 (dari monitoring-simrs)<textarea v-model.trim="configForm.public_key_pem" rows="4"></textarea></label>
+        <HisTextField v-model.trim="configForm.facility_name" label="Nama Faskes" placeholder="RS Harapan Sehat" required />
+        <HisTextField v-model.trim="configForm.installation_uid" label="Installation UID" placeholder="UID instalasi lokal" required />
+        <HisSelect
+          v-model="configForm.connectivity_mode"
+          label="Mode Konektivitas"
+          :options="[
+            { value: 'offline', label: 'Offline LAN', subtitle: 'Kontrak Masa Berlaku tanpa internet' },
+            { value: 'online', label: 'Online Internet', subtitle: 'Saldo kunjungan & sinkronisasi cloud' },
+          ]"
+        />
+        <HisTextField v-model.trim="configForm.monitoring_base_url" label="URL Monitoring SIMRS" placeholder="http://127.0.0.1:8000" />
+        <HisTextField v-model.trim="configForm.api_token" label="API Token Sinkronisasi" placeholder="Tempel jika merotasi token" />
+        <HisTextArea v-model.trim="configForm.public_key_pem" label="Public Key PEM ES256" placeholder="-----BEGIN PUBLIC KEY-----" :rows="3" />
         <button class="btn-primary" type="submit">Simpan Konfigurasi</button>
       </form>
 
       <div class="stack">
         <div class="card form-stack">
-          <h3>2. Jalur Offline — Request Code & Upload Secret (.lic)</h3>
+          <h3>2. Jalur Offline — Request Code & Secret (.lic)</h3>
           <button type="button" class="btn-secondary" @click="generateReqCode">Generate Request Code</button>
-          <textarea v-if="requestCode" readonly :value="requestCode" rows="3"></textarea>
+          <HisTextArea v-if="requestCode" readonly :model-value="requestCode" :clearable="false" label="Request Code Instalasi" :rows="3" />
           <label>Upload File .lic <input type="file" accept=".lic,.txt" @change="handleLicUpload" /></label>
-          <label>Atau Tempel Signed Secret Payload<textarea v-model.trim="offlinePayload" rows="3" placeholder="Tempel payload ES256 dari monitoring-simrs"></textarea></label>
-          <button type="button" class="btn-primary" :disabled="!offlinePayload" @click="activateOffline">Aktivasi Offline</button>
+          <HisTextArea v-model.trim="offlinePayload" label="Signed Secret Payload" placeholder="Atau tempel payload secret .lic" :rows="3" />
+          <button type="button" class="btn-primary" :disabled="!offlinePayload" @click="activateOffline"><Upload :size="14" /> Aktivasi Offline</button>
         </div>
 
         <div class="card form-stack">
-          <h3>3. Jalur Online — Direct Claim & Sinkronisasi Saldo</h3>
-          <label>Online Claim Token<input v-model.trim="onlineClaimToken" placeholder="clm_..." /></label>
+          <h3>3. Jalur Online — Direct Claim & Sinkronisasi</h3>
+          <HisTextField v-model.trim="onlineClaimToken" label="Online Claim Token" placeholder="clm_..." />
           <div class="row-actions">
             <button type="button" class="btn-primary" :disabled="!onlineClaimToken" @click="claimOnline">Claim Online</button>
-            <button type="button" class="btn-secondary" @click="syncOutboxNow">Sinkronkan Outbox ({{ statusData?.outbox_pending || 0 }})</button>
+            <button type="button" class="btn-secondary" @click="syncOutboxNow">Sinkronkan Outbox</button>
           </div>
         </div>
       </div>
@@ -181,26 +184,12 @@ onMounted(loadAll);
 
     <div class="two-col">
       <div class="card">
-        <h3>Riwayat Pemakaian Saldo Lokal</h3>
-        <table class="tbl">
-          <thead><tr><th>Event</th><th>Delta</th><th>Saldo</th><th>Catatan</th></tr></thead>
-          <tbody>
-            <tr v-for="l in ledgers" :key="l.id">
-              <td><code>{{ l.event_type }}</code></td><td>{{ l.delta }}</td><td>{{ l.balance_before }} → {{ l.balance_after }}</td><td>{{ l.note }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <h3>Riwayat Saldo Lokal</h3>
+        <table class="tbl"><thead><tr><th>Event</th><th>Delta</th><th>Saldo</th><th>Catatan</th></tr></thead><tbody><tr v-for="l in ledgers" :key="l.id"><td><code>{{ l.event_type }}</code></td><td class="mono-num">{{ l.delta }}</td><td class="mono-num">{{ l.balance_before }} → {{ l.balance_after }}</td><td>{{ l.note }}</td></tr></tbody></table>
       </div>
       <div class="card">
-        <h3>Antrean Sinkronisasi Saldo (Outbox)</h3>
-        <table class="tbl">
-          <thead><tr><th>Kunjungan</th><th>Status</th><th>Attempts</th></tr></thead>
-          <tbody>
-            <tr v-for="o in outbox" :key="o.id">
-              <td><code>{{ o.idempotency_key }}</code></td><td>{{ o.status }}</td><td>{{ o.attempts }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <h3>Antrean Sinkronisasi Outbox</h3>
+        <table class="tbl"><thead><tr><th>Kunjungan</th><th>Status</th><th>Attempts</th></tr></thead><tbody><tr v-for="o in outbox" :key="o.id"><td><code>{{ o.idempotency_key }}</code></td><td><span class="pill-badge" :data-tone="o.status === 'synced' ? 'mint' : 'yellow'">{{ o.status }}</span></td><td class="mono-num">{{ o.attempts }}</td></tr></tbody></table>
       </div>
     </div>
   </section>

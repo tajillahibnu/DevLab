@@ -1,18 +1,28 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router';
+import {
+  Activity,
+  Building2,
+  CreditCard,
+  FileSearch,
+  KeyRound,
+  LogOut,
+  ShieldCheck,
+  Users,
+} from 'lucide-vue-next';
 import { authState, hasPermission, logout } from './lib/api';
 
 const route = useRoute();
 const router = useRouter();
 
 const navItems = [
-  { to: '/overview', label: 'Overview', permission: 'dashboard.view' },
-  { to: '/clients', label: 'Klien & Instalasi', permission: 'installations.view' },
-  { to: '/orders', label: 'Paket & Order', permission: 'orders.view' },
-  { to: '/activations', label: 'Aktivasi & Saldo', permission: 'activations.view' },
-  { to: '/users', label: 'Pengguna & RBAC', permission: 'users.view' },
-  { to: '/audit-logs', label: 'Audit Log', permission: 'audit_logs.view' },
+  { to: '/overview', label: 'Overview', permission: 'dashboard.view', icon: Activity, tone: 'blue' },
+  { to: '/clients', label: 'Klien & Instalasi', permission: 'installations.view', icon: Building2, tone: 'mint' },
+  { to: '/orders', label: 'Paket & Order', permission: 'orders.view', icon: CreditCard, tone: 'peach' },
+  { to: '/activations', label: 'Aktivasi & Saldo', permission: 'activations.view', icon: KeyRound, tone: 'yellow' },
+  { to: '/users', label: 'Pengguna & RBAC', permission: 'users.view', icon: Users, tone: 'lavender' },
+  { to: '/audit-logs', label: 'Audit Log', permission: 'audit_logs.view', icon: FileSearch, tone: 'pink' },
 ];
 
 const visibleNav = computed(() => navItems.filter((item) => hasPermission(item.permission)));
@@ -34,7 +44,7 @@ async function handleLogout() {
   <div v-else class="monitor-shell">
     <aside>
       <div class="brand-row">
-        <div class="mark">M</div>
+        <div class="mark"><ShieldCheck :size="18" /></div>
         <div>
           <p class="label">MONITORING<br />SIMRS</p>
         </div>
@@ -42,7 +52,10 @@ async function handleLogout() {
 
       <nav class="side-nav" aria-label="Menu Monitoring">
         <RouterLink v-for="item in visibleNav" :key="item.to" :to="item.to" class="side-link">
-          {{ item.label }}
+          <span class="nav-squircle" :data-tone="item.tone">
+            <component :is="item.icon" :size="15" />
+          </span>
+          <span>{{ item.label }}</span>
         </RouterLink>
       </nav>
 
@@ -52,7 +65,9 @@ async function handleLogout() {
           <small>{{ authState.user.role_label }}</small>
           <small v-if="authState.user.organization">{{ authState.user.organization.name }}</small>
         </div>
-        <button class="logout-btn" type="button" @click="handleLogout">Keluar</button>
+        <button class="logout-btn" type="button" @click="handleLogout">
+          <LogOut :size="14" /> Keluar
+        </button>
       </div>
     </aside>
 

@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
+import AppModal from '../components/AppModal.vue';
+import { HisGroupField, HisSelect, HisTextField } from '../components/his';
 import { apiFetch, formatDateTime, hasPermission } from '../lib/api';
+
+const showOrgModal = ref(false);
+const showInstModal = ref(false);
+const instGroupPopup = ref<'org' | 'spec' | null>(null);
 
 const organizations = ref<any[]>([]);
 const installations = ref<any[]>([]);
@@ -52,6 +58,7 @@ async function createOrg() {
     orgForm.email = '';
     orgForm.phone = '';
     orgForm.address = '';
+    showOrgModal.value = false;
     notice.value = 'Faskes berhasil ditambahkan.';
     await loadAll();
   } catch (err: any) {
@@ -70,6 +77,8 @@ async function createInst() {
     });
     instForm.name = '';
     instForm.hardware_notes = '';
+    showInstModal.value = false;
+    instGroupPopup.value = null;
     notice.value = 'Instalasi baru berhasil didaftarkan.';
     if (res.api_token) {
       rotatedToken.value = { uid: res.installation.installation_uid, token: res.api_token };
@@ -127,48 +136,13 @@ onMounted(loadAll);
       <code>{{ rotatedToken.token }}</code>
     </div>
 
-    <div class="two-col" v-if="hasPermission('organizations.manage') || hasPermission('installations.manage')">
-      <form v-if="hasPermission('organizations.manage')" class="surface-card form-card" @submit.prevent="createOrg">
-        <h3>Tambah Klinik / Rumah Sakit</h3>
-        <div class="form-grid">
-          <label>Nama Faskes<input v-model.trim="orgForm.name" required placeholder="RSUD / Klinik Pratama" /></label>
-          <label>Tipe
-            <select v-model="orgForm.facility_type">
-              <option value="klinik">Klinik</option>
-              <option value="rs">Rumah Sakit</option>
-            </select>
-          </label>
-          <label>Email<input v-model.trim="orgForm.email" type="email" placeholder="it@faskes.id" /></label>
-          <label>Telepon<input v-model.trim="orgForm.phone" placeholder="021-..." /></label>
-        </div>
-        <label>Alamat<input v-model.trim="orgForm.address" placeholder="Alamat lengkap" /></label>
-        <button class="btn-primary" type="submit">Simpan Faskes</button>
-      </form>
-
-      <form v-if="hasPermission('installations.manage')" class="surface-card form-card" @submit.prevent="createInst">
-        <h3>Daftarkan Instalasi Server Klien</h3>
-        <div class="form-grid">
-          <label>Klinik / RS
-            <select v-model="instForm.organization_id" required>
-              <option v-for="org in organizations" :key="org.id" :value="org.id">{{ org.name }} ({{ org.code }})</option>
-            </select>
-          </label>
-          <label>Nama Server / Unit<input v-model.trim="instForm.name" required placeholder="Server Utama LAN" /></label>
-          <label>Mode Konektivitas
-            <select v-model="instForm.connectivity_mode">
-              <option value="offline">Offline LAN (Hanya Kontrak Masa Berlaku)</option>
-              <option value="online">Online Internet (Saldo & Kontrak)</option>
-            </select>
-          </label>
-          <label>Catatan Hardware<input v-model.trim="instForm.hardware_notes" placeholder="Spec server, kiosk, printer" /></label>
-        </div>
-        <button class="btn-primary" type="submit">Daftarkan Instalasi</button>
-      </form>
-    </div>
-
     <section class="surface-card">
       <div class="card-head">
         <h3>Daftar Faskes ({{ organizations.length }})</h3>
+        <div class="actions-cell">
+          <button v-if="hasPermission('organizations.manage')" type="button" class="btn-primary" @click="showOrgModal = true">+ Tambah Faskes</button>
+          <button v-if="hasPermission('installations.manage')" type="button" class="btn-outline-dark" @click="showInstModal = true">+ Daftarkan Instalasi</button>
+        </div>
       </div>
       <table class="data-table">
         <thead>
@@ -247,5 +221,87 @@ onMounted(loadAll);
         </tbody>
       </table>
     </section>
+
+    <AppModal :open="showOrgModal" title="Tambah Klinik / Rumah Sakit" @close="showOrgModal = false">
+      <form id="mon-org-form" class="form-card" @submit.prevent="createOrg">
+        <HisTextField v-model.trim="orgForm.name" label="Nama Faskes" placeholder="RSUD / Klinik Pratama" required />
+        <HisSelect
+          v-model="orgForm.facility_type"
+          label="Tipe Faskes"
+          :options="[
+            { value: 'klinik', label: 'Klinik' },
+            { value: 'rs', label: 'Rumah Sakit' },
+          ]"
+        />
+        <HisTextField v-model.trim="orgForm.email" type="email" label="Email" placeholder="it@faskes.id" />
+        <HisTextField v-model.trim="orgForm.phone" type="tel" label="Telepon" placeholder="021-..." />
+        <HisTextField v-model.trim="orgForm.address" label="Alamat Lengkap" placeholder="Jalan, Kota, Provinsi" />
+      </form>
+      <template #footer>
+        <button type="button" class="btn-outline-dark" @click="showOrgModal = false">Batal</button>
+        <button type="submit" form="mon-org-form" class="btn-primary">Simpan Faskes</button>
+      </template>
+    </AppModal>
+
+    <AppModal :open="showInstModal" title="Daftarkan Instalasi Server Klien" @close="showInstModal = false; instGroupPopup = null">
+      <div class="form-card">
+        <HisGroupField
+          title="1. Klinik / RS & Nama Server"
+          :has-data="Boolean(instForm.organization_id || instForm.name)"
+          badge="Wajib"
+          :items="[
+            { label: 'Faskes', value: organizations.find((o) => o.id === instForm.organization_id)?.name || '-' },
+            { label: 'Nama Server / Unit', value: instForm.name || '-' },
+          ]"
+          @open="instGroupPopup = 'org'"
+        />
+        <HisGroupField
+          title="2. Konektivitas & Spesifikasi Hardware"
+          :has-data="Boolean(instForm.connectivity_mode || instForm.hardware_notes)"
+          :items="[
+            { label: 'Mode Konektivitas', value: instForm.connectivity_mode.toUpperCase() },
+            { label: 'Catatan Hardware', value: instForm.hardware_notes || '-' },
+          ]"
+          @open="instGroupPopup = 'spec'"
+        />
+      </div>
+      <template #footer>
+        <button type="button" class="btn-outline-dark" @click="showInstModal = false; instGroupPopup = null">Batal</button>
+        <button type="button" class="btn-primary" @click="createInst">Daftarkan Instalasi</button>
+      </template>
+    </AppModal>
+
+    <AppModal
+      :open="Boolean(instGroupPopup)"
+      nested
+      show-back
+      :title="instGroupPopup === 'org' ? 'Klinik / RS & Nama Server' : 'Konektivitas & Hardware'"
+      @back="instGroupPopup = null"
+      @close="instGroupPopup = null"
+    >
+      <div v-if="instGroupPopup === 'org'" class="form-card">
+        <HisSelect
+          v-model="instForm.organization_id"
+          label="Klinik / RS"
+          searchable
+          :options="organizations.map((org) => ({ value: org.id, label: `${org.name} (${org.code})` }))"
+        />
+        <HisTextField v-model.trim="instForm.name" label="Nama Server / Unit" placeholder="Server Utama LAN" required />
+      </div>
+      <div v-else-if="instGroupPopup === 'spec'" class="form-card">
+        <HisSelect
+          v-model="instForm.connectivity_mode"
+          label="Mode Konektivitas"
+          :options="[
+            { value: 'offline', label: 'Offline LAN', subtitle: 'Hanya kontrak masa berlaku' },
+            { value: 'online', label: 'Online Internet', subtitle: 'Saldo kunjungan & kontrak' },
+          ]"
+        />
+        <HisTextField v-model.trim="instForm.hardware_notes" label="Catatan Hardware" placeholder="Spec server, kiosk, printer" />
+      </div>
+      <template #footer>
+        <button type="button" class="btn-primary" @click="instGroupPopup = null">Simpan Bagian</button>
+      </template>
+    </AppModal>
   </section>
 </template>

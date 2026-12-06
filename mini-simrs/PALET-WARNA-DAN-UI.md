@@ -71,6 +71,7 @@ Mengikuti bagian tengah referensi *Medica UI Kit* (*Categories*):
 
 - **Font Utama (UI)**: `'Plus Jakarta Sans'`, `'DM Sans'`, `sans-serif` (karakter geometris bersih setara *Gilroy* pada gambar referensi).
 - **Font Monospace (Data Medis & Kode)**: `'IBM Plex Mono'`, `monospace` — wajib untuk **No. RM**, **Nomor Antrean**, **Kode Obat/SKU**, **No. Invoice**, **Jam Praktik**, dan **Nominal Rupiah** (`tabular-nums`).
+- **Ikon Vektor**: `lucide-vue-next` (MIT open-source, sama dengan `worklist`), dibungkus *squircle*/*circle* berlatar 6 warna pastel.
 - **Radius Sudut (*Border Radius*)**:
   - Kartu besar & Modal: `16px` (menggantikan sudut tajam `rounded-none`/`rounded-sm` yang kaku pada referensi lama `worklist`, agar selaras dengan kartu lembut *Medica UI Kit*).
   - Tab bar, Input & Tombol: `10px`.
@@ -91,14 +92,24 @@ Agar seluruh modul `simrs-client` dan `monitoring-simrs` rapi dan konsisten, set
 3. **Tab Bar Segmented + Toolbar Pencarian** *(seperti `SchedulingView.vue` di `worklist`)*
    - Tab berada dalam wadah putih terbungkus (*segmented control*).
    - Input pencarian dan tombol *refresh* diletakkan sejajar di sebelah tab agar tabel dapat langsung dibaca di layar pertama.
-4. **Form Aksi dalam Modal Dialog (Bukan Menumpuk di Atas Tabel)** *(penyempurnaan dari `ShiftManagementView.vue` di `worklist`)*
+4. **Form Aksi dalam Modal Dialog Single-Column (`480px`) + Group Pop-up** *(mengikuti `RegistrasiPasienForm.vue`, `RmeForm.vue` & `DialogContent.vue` di `worklist`)*
    - Halaman utama berfokus pada **tabel kerja & status antrean/kunjungan**.
-   - Form tambah pegawai, tambah ruangan, buat jadwal dokter, tambah pasien, atau buat resep racikan dibuka melalui **Modal Dialog** / *Slide-over Drawer* (kecuali form klinis cepat seperti SOAP dokter & Asesmen Awal yang memang layar kerja utama).
+   - Semua modal dialog formulir (`AppModal`) menggunakan tata letak **1 kolom (`max-width: 480px`)** dengan tombol aksi footer berimbang (`Batal` | `Simpan`).
+   - Form yang memiliki banyak field dibagi menjadi **Group Card / Input Klikable (`HisGroupField`)**: saat kosong tampil seperti baris input yang dapat diklik untuk membuka **pop-up group bertingkat**, dan saat terisi berubah menjadi **kartu ringkasan dapat dilipat (`SummarySection`)** lengkap dengan tombol **Edit Detail**.
    - **Larangan**: dilarang memakai `window.alert()`, `window.confirm()`, atau `window.prompt()` bawaan browser untuk konfirmasi/input bisnis; gunakan dialog konfirmasi bergaya sistem desain.
 5. **Tabel Kerja Beridentitas Jelas** *(seperti `RosterTable.vue` di `worklist`)*
    - Avatar inisial bulat pastel untuk nama pasien/pegawai.
    - Tipografi 2 baris per sel utama (Judul tebal + meta monospace kecil di bawahnya).
    - Kolom aksi ringkas di kanan dengan tombol sekunder bersih.
+6. **Konsep Input HIS (`worklist/src/features/his/components`) — Floating Underline + Boxed**
+   - Mengikuti pola `TextField.vue`, `TextAreaField.vue`, `Select.vue`, `Autocomplete.vue`, dan `Checkbox.vue` pada modul HIS di `worklist`:
+     - **Floating Label (`variant="underline"`, default seluruh form)**: label beristirahat di dalam baris input saat kosong, lalu melayang ke atas (`10px`, bold uppercase, berwarna aksen fokus) saat fokus atau terisi. Untuk tipe temporal (`date`, `time`, `color`), label selalu mengambang di atas agar tidak bertabrakan dengan masker bawaan browser.
+     - **Garis Bawah Beranimasi**: garis dasar tipis dengan garis aksen aktif (`scaleX(0) -> scaleX(1)`) yang melebar mulus dari tengah saat fokus atau error, tanpa kotak border kaku di seluruh form.
+     - **Aksi Dalam Baris**: tombol bersihkan cepat (`×`) saat terisi, indikator buka/tutup sandi bulat (`showPasswordToggle`), dan chevron berputar `180°` pada pilihan dropdown searchable (`HisSelect`).
+     - **Guide & Error Text**: teks panduan (`guideText`) tampil dinamis saat fokus; pesan error (`errorText`) tampil merah dengan garis error.
+     - **Varian `boxed`** opsional untuk toolbar/pencarian cepat, dengan label mini di dalam box saat terisi.
+     - **HIS Checkbox (`HisCheckbox`)**: indikator bulat/kotak dengan animasi centang, menggantikan checkbox bawaan browser.
+   - Aksen fokus diselaraskan dengan palet Medica (`#356F92` pada Light Mode `simrs-client`, `#BCE3FF` pada Dark Mode `monitoring-simrs`).
 
 ---
 
@@ -106,9 +117,9 @@ Agar seluruh modul `simrs-client` dan `monitoring-simrs` rapi dan konsisten, set
 
 - **`monitoring-simrs`**:
   - Login tetap mempertahankan gaya pastel *Medica UI Kit* ([LoginView.vue](file:///D:/kantor/development/ID-Grow/DevLab/mini-simrs/monitoring-simrs/src/views/LoginView.vue)).
-  - Dashboard operator & manajemen aktivasi menggunakan mode gelap (`--dark-canvas`) atau terang sesuai preferensi final, dengan ikon pastel 6 warna untuk metrik & status.
+  - Dashboard operator & manajemen aktivasi menggunakan **Mode Gelap (`--dark-canvas` `#0F1E2E` + `--dark-surface` `#172A3E`)** seperti bagian *Categories* pada referensi gambar, dengan ikon pastel 6 warna untuk metrik & status.
 - **`simrs-client` (Workstation Klinis: HRIS, Antrian, Rajal, Layanan, Farmasi, Inventaris, Billing, Lisensi)**:
-  - Menggunakan **Mode Terang (`#EDF6FC` + `#FFFFFF`)** sebagai standar klinis siang/malam agar pembacaan rekam medis, dosis obat, dan angka billing maksimal kejelasannya.
+  - Menggunakan **Mode Terang (`#EDF6FC` + `#FFFFFF`)** sebagai standar klinis agar pembacaan rekam medis, dosis obat, dan angka billing maksimal kejelasannya.
 - **Plugins (`kiosk`, `display`, `floorplan`)**:
   - **Kiosk**: latar `#EDF6FC`, tombol kategori besar berbentuk kartu putih berikon pastel (`#BCE3FF` Konsultasi, `#C4F4E4` Farmasi, `#D8D4FE` Antrean Umum, `#FEE1C5` Penunjang).
   - **Display Ruang Tunggu**: kontras tinggi (mode gelap `#0F1E2E` atau terang `#EDF6FC`) dengan nomor panggilan besar yang terbaca dari jarak jauh.

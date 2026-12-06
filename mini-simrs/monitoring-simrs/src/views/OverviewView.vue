@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
+import { Building2, CreditCard, KeyRound, Server } from 'lucide-vue-next';
 import { apiFetch, formatDateTime } from '../lib/api';
 
 const loading = ref(true);
@@ -41,24 +42,36 @@ onMounted(loadOverview);
     <template v-else-if="data">
       <div class="kpi-grid">
         <article class="kpi-card">
-          <small>KLINIK & RUMAH SAKIT</small>
-          <strong>{{ data.summary.organizations_total }}</strong>
-          <p>Faskes terdaftar di sistem</p>
+          <span class="kpi-squircle" data-tone="blue"><Building2 :size="20" /></span>
+          <div>
+            <small>KLINIK & RUMAH SAKIT</small>
+            <strong>{{ data.summary.organizations_total }}</strong>
+            <p>Faskes terdaftar di sistem</p>
+          </div>
         </article>
         <article class="kpi-card">
-          <small>INSTALASI AKTIF</small>
-          <strong>{{ data.summary.installations_active }}<span>/{{ data.summary.installations_total }}</span></strong>
-          <p>Online: {{ data.summary.installations_online }} · Offline LAN: {{ data.summary.installations_offline }}</p>
+          <span class="kpi-squircle" data-tone="mint"><Server :size="20" /></span>
+          <div>
+            <small>INSTALASI AKTIF</small>
+            <strong>{{ data.summary.installations_active }}<span>/{{ data.summary.installations_total }}</span></strong>
+            <p>Online: {{ data.summary.installations_online }} · Offline: {{ data.summary.installations_offline }}</p>
+          </div>
         </article>
         <article class="kpi-card">
-          <small>ORDER MENUNGGU VERIFIKASI</small>
-          <strong>{{ data.summary.orders_pending }}</strong>
-          <p>Perlu pengecekan pembayaran</p>
+          <span class="kpi-squircle" data-tone="yellow"><CreditCard :size="20" /></span>
+          <div>
+            <small>ORDER MENUNGGU</small>
+            <strong>{{ data.summary.orders_pending }}</strong>
+            <p>Perlu verifikasi pembayaran</p>
+          </div>
         </article>
         <article class="kpi-card">
-          <small>TOTAL AKTIVASI DITERBITKAN</small>
-          <strong>{{ data.summary.activations_total }}</strong>
-          <p>Secret offline & link claim online</p>
+          <span class="kpi-squircle" data-tone="lavender"><KeyRound :size="20" /></span>
+          <div>
+            <small>AKTIVASI DITERBITKAN</small>
+            <strong>{{ data.summary.activations_total }}</strong>
+            <p>Secret offline & link online</p>
+          </div>
         </article>
       </div>
 
@@ -70,14 +83,7 @@ onMounted(loadOverview);
           </div>
           <p v-if="!data.recent_activations.length" class="muted-note">Belum ada aktivasi diterbitkan.</p>
           <table v-else class="data-table">
-            <thead>
-              <tr>
-                <th>Kode</th>
-                <th>Faskes / Instalasi</th>
-                <th>Jalur</th>
-                <th>Status</th>
-              </tr>
-            </thead>
+            <thead><tr><th>Kode</th><th>Faskes / Instalasi</th><th>Jalur</th><th>Status</th></tr></thead>
             <tbody>
               <tr v-for="act in data.recent_activations" :key="act.id">
                 <td><code>{{ act.activation_code }}</code></td>
@@ -96,14 +102,7 @@ onMounted(loadOverview);
           </div>
           <p v-if="!data.recent_balance_resets.length" class="muted-note">Belum ada catatan penghapusan saldo sisa.</p>
           <table v-else class="data-table">
-            <thead>
-              <tr>
-                <th>Instalasi</th>
-                <th>Saldo Sebelum</th>
-                <th>Catatan Penanganan</th>
-                <th>Waktu</th>
-              </tr>
-            </thead>
+            <thead><tr><th>Instalasi</th><th>Saldo Sebelum</th><th>Catatan Penanganan</th><th>Waktu</th></tr></thead>
             <tbody>
               <tr v-for="row in data.recent_balance_resets" :key="row.id">
                 <td>{{ row.installation?.name }}</td>

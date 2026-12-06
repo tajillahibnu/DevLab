@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
+import AppModal from '../components/AppModal.vue';
+import { HisSelect, HisTextField } from '../components/his';
 import { apiFetch, formatDateTime, formatIdr, hasPermission } from '../lib/api';
+
+const showPkgModal = ref(false);
+const showOrderModal = ref(false);
 
 const packages = ref<any[]>([]);
 const orders = ref<any[]>([]);
@@ -63,6 +68,7 @@ async function createPackage() {
     pkgForm.code = '';
     pkgForm.name = '';
     pkgForm.description = '';
+    showPkgModal.value = false;
     notice.value = 'Paket berhasil dibuat.';
     await loadAll();
   } catch (err: any) {
@@ -84,6 +90,7 @@ async function createOrder() {
     });
     orderForm.payment_reference = '';
     orderForm.payment_notes = '';
+    showOrderModal.value = false;
     notice.value = 'Order berhasil dibuat (menunggu verifikasi pembayaran).';
     await loadAll();
   } catch (err: any) {
@@ -114,56 +121,14 @@ onMounted(loadAll);
     <p v-if="error" class="alert-error">{{ error }}</p>
     <p v-if="notice" class="alert-success">{{ notice }}</p>
 
-    <div class="two-col" v-if="hasPermission('packages.manage') || hasPermission('orders.create')">
-      <form v-if="hasPermission('packages.manage')" class="surface-card form-card" @submit.prevent="createPackage">
-        <h3>Tambah Master Paket</h3>
-        <div class="form-grid">
-          <label>Kode Paket<input v-model.trim="pkgForm.code" required placeholder="MONTHLY-90D" /></label>
-          <label>Nama Paket<input v-model.trim="pkgForm.name" required placeholder="Kontrak 90 Hari" /></label>
-          <label>Model Tagihan
-            <select v-model="pkgForm.billing_mode">
-              <option value="monthly">Kontrak Masa Berlaku (Online & Offline)</option>
-              <option value="balance">Saldo per Kunjungan (Khusus Online)</option>
-            </select>
-          </label>
-          <label v-if="pkgForm.billing_mode === 'monthly'">Durasi (Hari)
-            <input v-model.number="pkgForm.duration_days" type="number" min="1" required />
-          </label>
-          <label v-else>Kuota Kunjungan
-            <input v-model.number="pkgForm.quota_amount" type="number" min="1" required />
-          </label>
-          <label>Harga (IDR)<input v-model.number="pkgForm.price_idr" type="number" min="0" required /></label>
-          <label>Deskripsi<input v-model.trim="pkgForm.description" placeholder="Keterangan paket" /></label>
-        </div>
-        <button class="btn-primary" type="submit">Simpan Paket</button>
-      </form>
-
-      <form v-if="hasPermission('orders.create')" class="surface-card form-card" @submit.prevent="createOrder">
-        <h3>Buat Order Paket</h3>
-        <div class="form-grid">
-          <label>Instalasi Klien
-            <select v-model="orderForm.installation_id" required>
-              <option v-for="inst in installations" :key="inst.id" :value="inst.id">
-                {{ inst.organization?.name }} · {{ inst.name }} ({{ inst.connectivity_mode }})
-              </option>
-            </select>
-          </label>
-          <label>Paket
-            <select v-model="orderForm.package_id" required>
-              <option v-for="pkg in packages" :key="pkg.id" :value="pkg.id">
-                {{ pkg.code }} — {{ pkg.name }} ({{ formatIdr(pkg.price_idr) }})
-              </option>
-            </select>
-          </label>
-          <label>Referensi Pembayaran<input v-model.trim="orderForm.payment_reference" placeholder="No. Bukti Transfer / VA" /></label>
-          <label>Catatan<input v-model.trim="orderForm.payment_notes" placeholder="Keterangan transfer" /></label>
-        </div>
-        <button class="btn-primary" type="submit">Buat Order</button>
-      </form>
-    </div>
-
     <section class="surface-card">
-      <div class="card-head"><h3>Master Paket Tersedia ({{ packages.length }})</h3></div>
+      <div class="card-head">
+        <h3>Master Paket Tersedia ({{ packages.length }})</h3>
+        <div class="actions-cell">
+          <button v-if="hasPermission('packages.manage')" type="button" class="btn-outline-dark" @click="showPkgModal = true">+ Tambah Paket</button>
+          <button v-if="hasPermission('orders.create')" type="button" class="btn-primary" @click="showOrderModal = true">+ Buat Order</button>
+        </div>
+      </div>
       <table class="data-table">
         <thead>
           <tr><th>Kode</th><th>Nama</th><th>Model</th><th>Kuota / Durasi</th><th>Harga</th></tr>
@@ -207,5 +172,51 @@ onMounted(loadAll);
         </tbody>
       </table>
     </section>
+
+    <AppModal :open="showPkgModal" title="Tambah Master Paket" @close="showPkgModal = false">
+      <form id="mon-pkg-form" class="form-card" @submit.prevent="createPackage">
+        <HisTextField v-model.trim="pkgForm.code" label="Kode Paket" placeholder="MONTHLY-90D" required />
+        <HisTextField v-model.trim="pkgForm.name" label="Nama Paket" placeholder="Kontrak 90 Hari" required />
+        <HisSelect
+          v-model="pkgForm.billing_mode"
+          label="Model Tagihan"
+          :options="[
+            { value: 'monthly', label: 'Kontrak Masa Berlaku', subtitle: 'Online & Offline LAN' },
+            { value: 'balance', label: 'Saldo per Kunjungan', subtitle: 'Khusus Online Internet' },
+          ]"
+        />
+        <HisTextField v-if="pkgForm.billing_mode === 'monthly'" v-model.number="pkgForm.duration_days" type="number" min="1" label="Durasi (Hari)" required />
+        <HisTextField v-else v-model.number="pkgForm.quota_amount" type="number" min="1" label="Kuota Kunjungan" required />
+        <HisTextField v-model.number="pkgForm.price_idr" type="number" min="0" label="Harga Paket (IDR)" required />
+        <HisTextField v-model.trim="pkgForm.description" label="Deskripsi" placeholder="Keterangan paket" />
+      </form>
+      <template #footer>
+        <button type="button" class="btn-outline-dark" @click="showPkgModal = false">Batal</button>
+        <button type="submit" form="mon-pkg-form" class="btn-primary">Simpan Paket</button>
+      </template>
+    </AppModal>
+
+    <AppModal :open="showOrderModal" title="Buat Order Paket" @close="showOrderModal = false">
+      <form id="mon-order-form" class="form-card" @submit.prevent="createOrder">
+        <HisSelect
+          v-model="orderForm.installation_id"
+          label="Instalasi Klien"
+          searchable
+          :options="installations.map((inst) => ({ value: inst.id, label: `${inst.organization?.name} · ${inst.name}`, subtitle: inst.connectivity_mode }))"
+        />
+        <HisSelect
+          v-model="orderForm.package_id"
+          label="Paket Layanan"
+          searchable
+          :options="packages.map((pkg) => ({ value: pkg.id, label: `${pkg.code} — ${pkg.name}`, subtitle: formatIdr(pkg.price_idr) }))"
+        />
+        <HisTextField v-model.trim="orderForm.payment_reference" label="Referensi Pembayaran" placeholder="No. Bukti Transfer / VA" />
+        <HisTextField v-model.trim="orderForm.payment_notes" label="Catatan Pembayaran" placeholder="Keterangan transfer" />
+      </form>
+      <template #footer>
+        <button type="button" class="btn-outline-dark" @click="showOrderModal = false">Batal</button>
+        <button type="submit" form="mon-order-form" class="btn-primary">Buat Order</button>
+      </template>
+    </AppModal>
   </section>
 </template>

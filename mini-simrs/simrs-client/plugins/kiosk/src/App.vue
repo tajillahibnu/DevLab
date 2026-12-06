@@ -71,9 +71,7 @@ async function lookupPatient() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || 'Pasien tidak ditemukan.');
     lookupResult.value = data;
-    if (!data.requires_dob_verification) {
-      await verifyDob();
-    }
+    if (!data.requires_dob_verification) await verifyDob();
   } catch (err: any) {
     error.value = err.message;
   }
@@ -114,92 +112,108 @@ async function confirmTicket(payload: Record<string, any>) {
 </script>
 
 <template>
-  <main style="margin:6vh auto;max-width:780px">
-    <span>SIMRS · SELF SERVICE KIOSK</span>
-    <h1>Ambil Antrean</h1>
+  <main>
+    <span class="kicker">SIMRS · SELF SERVICE KIOSK</span>
+    <h1>Ambil Nomor Antrean</h1>
 
-    <div v-if="ticketResult" style="padding:20px;background:#fff;border-radius:10px;margin:20px 0">
-      <div style="font-size:12px;color:#427078">NOMOR ANTREAN ANDA</div>
-      <div style="font-size:52px;font-weight:800;margin:8px 0">{{ ticketResult.queue.queue_number }}</div>
-      <div v-if="ticketResult.queue.doctor">{{ ticketResult.queue.doctor.name }} · {{ ticketResult.queue.room?.name || ticketResult.queue.unit?.name }}</div>
-      <small v-if="!ticketResult.ticket_printable" style="color:#8f2136;margin-top:8px">
+    <div v-if="ticketResult" class="kiosk-card">
+      <div style="font:12px 'IBM Plex Mono',monospace;color:#4e6b80">NOMOR ANTREAN ANDA</div>
+      <div style="font-size:60px;font-weight:800;margin:8px 0;color:#18384f">{{ ticketResult.queue.queue_number }}</div>
+      <div v-if="ticketResult.queue.doctor" style="margin-bottom:10px">{{ ticketResult.queue.doctor.name }} · {{ ticketResult.queue.room?.name || ticketResult.queue.unit?.name }}</div>
+      <small v-if="!ticketResult.ticket_printable" class="err" style="margin-bottom:12px">
         Cetak struk terkunci: {{ ticketResult.print_lock_reason }}
       </small>
-      <small v-else style="margin-top:8px">Tiket siap dicetak.</small>
-      <button type="button" @click="resetFlow">Selesai / Kembali</button>
+      <small v-else style="display:block;margin-bottom:14px;color:#14533c;font-weight:600">Tiket siap dicetak.</small>
+      <button type="button" class="primary-action" @click="resetFlow">Selesai / Kembali</button>
     </div>
 
     <template v-else>
-      <p>Pilih Antrean Umum (pasien baru) atau masukkan NIK / No. RM / No. BPJS untuk Konsultasi, Reservasi, dan Penunjang.</p>
+      <p>Pilih Antrean Umum untuk pasien baru, atau verifikasi NIK / No. RM / No. BPJS untuk Konsultasi, Reservasi, dan Penunjang.</p>
 
-      <div v-if="!selectedChannel && !lookupResult" style="display:grid;gap:12px;margin-top:20px">
-        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
-          <button v-for="c in generalChannels" :key="c.id" type="button" style="margin:0;cursor:pointer" @click="takeGeneralQueue(c)">
+      <div v-if="!selectedChannel && !lookupResult" class="kiosk-card">
+        <div class="kiosk-grid">
+          <button v-for="c in generalChannels" :key="c.id" type="button" class="kiosk-btn general" @click="takeGeneralQueue(c)">
             [{{ c.prefix }}] {{ c.name }}
           </button>
-        </div>
-        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
-          <button v-for="c in verifiedChannels" :key="c.id" type="button" style="margin:0;background:#1f5e66;cursor:pointer" @click="selectedChannel = c">
+          <button
+            v-for="c in verifiedChannels"
+            :key="c.id"
+            type="button"
+            class="kiosk-btn"
+            :class="c.category === 'consultation' ? 'consult' : 'supporting'"
+            @click="selectedChannel = c"
+          >
             [{{ c.prefix }}] {{ c.name }}
           </button>
         </div>
       </div>
 
-      <div v-else-if="selectedChannel && !lookupResult" style="margin-top:20px;background:#fff;padding:20px;border-radius:10px">
+      <div v-else-if="selectedChannel && !lookupResult" class="kiosk-card">
         <strong>{{ selectedChannel.name }}</strong>
-        <p style="font-size:13px">Masukkan Nomor KTP (NIK), No. Rekam Medis (RM), atau No. BPJS:</p>
-        <input v-model.trim="identifier" placeholder="Contoh: RM-000001 / NIK / BPJS" style="padding:10px;width:100%;max-width:340px" />
-        <div style="display:flex;gap:8px;justify-content:center;margin-top:12px">
-          <button type="button" style="margin:0" @click="lookupPatient">Cari Pasien</button>
-          <button type="button" style="margin:0;background:#6b8085" @click="resetFlow">Batal</button>
+        <p style="font-size:13px">Verifikasi identitas pasien menggunakan NIK, No. RM, atau No. BPJS:</p>
+        <div class="his-kiosk-field" :class="{ floated: Boolean(identifier) }">
+          <label>Nomor KTP (NIK) / No. RM / BPJS</label>
+          <input v-model.trim="identifier" class="his-kiosk-input" placeholder="RM-000001 / NIK / BPJS" />
+        </div>
+        <div style="display:flex;gap:10px;justify-content:center;margin-top:18px">
+          <button type="button" class="primary-action" @click="lookupPatient">Cari Pasien</button>
+          <button type="button" class="ghost-action" @click="resetFlow">Batal</button>
         </div>
       </div>
 
-      <div v-else-if="lookupResult && !verifiedData" style="margin-top:20px;background:#fff;padding:20px;border-radius:10px">
+      <div v-else-if="lookupResult && !verifiedData" class="kiosk-card">
         <strong>Pasien ditemukan: {{ lookupResult.masked_name }} ({{ lookupResult.mrn }})</strong>
         <p style="font-size:13px">Konfirmasi Tanggal Lahir untuk melanjutkan:</p>
-        <input v-model="birthDate" type="date" style="padding:10px" />
-        <div style="display:flex;gap:8px;justify-content:center;margin-top:12px">
-          <button type="button" style="margin:0" @click="verifyDob">Verifikasi</button>
-          <button type="button" style="margin:0;background:#6b8085" @click="resetFlow">Batal</button>
+        <div class="his-kiosk-field floated" style="max-width:260px">
+          <label>Tanggal Lahir Pasien</label>
+          <input v-model="birthDate" type="date" class="his-kiosk-input" />
+        </div>
+        <div style="display:flex;gap:10px;justify-content:center;margin-top:18px">
+          <button type="button" class="primary-action" @click="verifyDob">Verifikasi</button>
+          <button type="button" class="ghost-action" @click="resetFlow">Batal</button>
         </div>
       </div>
 
-      <div v-else-if="verifiedData" style="margin-top:20px;background:#fff;padding:20px;border-radius:10px;text-align:left">
+      <div v-else-if="verifiedData" class="kiosk-card" style="text-align:left">
         <strong>Selamat datang, {{ verifiedData.patient.name }} ({{ verifiedData.patient.mrn }})</strong>
 
-        <div v-if="verifiedData.today_reservations?.length" style="margin:12px 0;padding:12px;background:#eef8f4;border-radius:8px">
-          <strong>Reservasi Aktif Hari Ini (Check-in):</strong>
-          <div v-for="r in verifiedData.today_reservations" :key="r.id" style="margin-top:8px">
-            {{ r.reservation_code }} — {{ r.doctor?.name }} ({{ r.slot_time }})
-            <button type="button" style="margin:6px 0 0;padding:8px 14px" @click="confirmTicket({ reservation_id: r.id, patient_id: verifiedData.patient.id })">
-              Check-in Reservasi
+        <div v-if="verifiedData.today_reservations?.length" style="margin:14px 0;padding:14px;background:#dcf8ee;border-radius:12px">
+          <strong>Reservasi Aktif Hari Ini:</strong>
+          <div v-for="r in verifiedData.today_reservations" :key="r.id" style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:10px">
+            <span>{{ r.reservation_code }} — {{ r.doctor?.name }} ({{ r.slot_time }})</span>
+            <button type="button" class="primary-action" @click="confirmTicket({ reservation_id: r.id, patient_id: verifiedData.patient.id })">
+              Check-in
             </button>
           </div>
         </div>
 
         <template v-if="selectedChannel.requires_doctor_schedule">
-          <p style="font-size:13px">Pilih Dokter & Jam Praktik (Sisa Kuota Kiosk):</p>
-          <select v-model="selectedScheduleId" style="padding:10px;width:100%">
-            <option v-for="s in schedules" :key="s.id" :value="s.id" :disabled="s.available_walkin_slots <= 0 || s.doctor_unavailable">
-              {{ s.staff?.name }} · {{ s.room?.name || s.unit?.name }} ({{ s.start_time }}-{{ s.end_time }}) — Sisa: {{ s.available_walkin_slots }}
-            </option>
-          </select>
-          <button type="button" :disabled="!selectedScheduleId" @click="confirmTicket({ queue_channel_id: selectedChannel.id, patient_id: verifiedData.patient.id, doctor_schedule_id: Number(selectedScheduleId) })">
-            Ambil Antrean Konsultasi
-          </button>
+          <div class="his-kiosk-field floated" style="width:100%;max-width:100%;margin-bottom:16px">
+            <label>Pilih Dokter &amp; Jam Praktik (Sisa Kuota Kiosk)</label>
+            <select v-model="selectedScheduleId" class="his-kiosk-input">
+              <option value="" disabled>-- Pilih Dokter Praktik --</option>
+              <option v-for="s in schedules" :key="s.id" :value="s.id" :disabled="s.available_walkin_slots <= 0 || s.doctor_unavailable">
+                {{ s.staff?.name }} · {{ s.room?.name || s.unit?.name }} ({{ s.start_time }}-{{ s.end_time }}) — Sisa: {{ s.available_walkin_slots }}
+              </option>
+            </select>
+          </div>
+          <div style="display:flex;gap:10px">
+            <button type="button" class="primary-action" :disabled="!selectedScheduleId" @click="confirmTicket({ queue_channel_id: selectedChannel.id, patient_id: verifiedData.patient.id, doctor_schedule_id: Number(selectedScheduleId) })">
+              Ambil Antrean Konsultasi
+            </button>
+            <button type="button" class="ghost-action" @click="resetFlow">Batal</button>
+          </div>
         </template>
 
-        <template v-else>
-          <button type="button" @click="confirmTicket({ queue_channel_id: selectedChannel.id, patient_id: verifiedData.patient.id })">
+        <div v-else style="display:flex;gap:10px;margin-top:14px">
+          <button type="button" class="primary-action" @click="confirmTicket({ queue_channel_id: selectedChannel.id, patient_id: verifiedData.patient.id })">
             Ambil Antrean {{ selectedChannel.name }}
           </button>
-        </template>
-
-        <button type="button" style="background:#6b8085;margin-top:8px" @click="resetFlow">Batal</button>
+          <button type="button" class="ghost-action" @click="resetFlow">Batal</button>
+        </div>
       </div>
     </template>
 
-    <small v-if="error" style="color:#8f2136;margin-top:12px">{{ error }}</small>
+    <small v-if="error" class="err">{{ error }}</small>
   </main>
 </template>

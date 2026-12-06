@@ -1,6 +1,12 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
+import { CreditCard, Plus, Printer, RefreshCw, Search, ShieldCheck, Wallet } from 'lucide-vue-next';
+import AppModal from '../components/AppModal.vue';
+import { HisGroupField, HisSelect, HisTextField } from '../components/his';
 import { apiFetch, executePrint, formatIdr } from '../lib/api';
+
+const activeTab = ref<'invoices' | 'insurers'>('invoices');
+const searchQuery = ref('');
 
 const encounters = ref<any[]>([]);
 const invoices = ref<any[]>([]);
@@ -8,6 +14,12 @@ const insurers = ref<any[]>([]);
 const allowPartial = ref(true);
 const error = ref('');
 const notice = ref('');
+
+const showGenModal = ref(false);
+const showInsurerModal = ref(false);
+const billingGroupPopup = ref<'encounter' | 'insurance' | 'fee' | null>(null);
+const payingInvoice = ref<any>(null);
+const payForm = reactive({ amount: 0, payment_method: 'cash', reference_no: '' });
 
 const insurerForm = reactive({
   code: '',
@@ -25,6 +37,15 @@ const genForm = reactive({
   insurer_id: '' as string | number,
   insurance_claim_type: 'none' as 'none' | 'direct_deduct' | 'reimburse',
   insurance_policy_no: '',
+});
+
+const totalReceivable = computed(() =>
+  invoices.value.filter((i) => i.insurance_claim_status === 'pending_claim').reduce((acc, i) => acc + (i.insurer_covered_idr || 0), 0),
+);
+const filteredInvoices = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase();
+  if (!q) return invoices.value;
+  return invoices.value.filter((i) => `${i.invoice_no} ${i.patient?.name || ''} ${i.insurer?.name || ''}`.toLowerCase().includes(q));
 });
 
 async function loadAll() {
@@ -59,6 +80,7 @@ async function createInsurer() {
     await apiFetch('/api/insurers', { method: 'POST', body: JSON.stringify(insurerForm) });
     insurerForm.code = '';
     insurerForm.name = '';
+    showInsurerModal.value = false;
     notice.value = 'Penjamin / Asuransi berhasil ditambahkan.';
     await loadAll();
   } catch (err: any) {
@@ -80,6 +102,7 @@ async function generateInvoice() {
         insurance_policy_no: genForm.insurance_policy_no || null,
       }),
     });
+    showGenModal.value = false;
     notice.value = 'Tagihan dihitung otomatis dari Tindakan, Penunjang & Farmasi.';
     await loadAll();
   } catch (err: any) {
@@ -87,18 +110,27 @@ async function generateInvoice() {
   }
 }
 
-async function payInvoice(inv: any) {
-  const remaining = Math.max(0, inv.patient_payable_idr - inv.paid_idr);
-  const input = window.prompt(`Masukkan nominal pembayaran pasien (Sisa: ${remaining}):`, String(remaining));
-  if (!input) return;
-  const amount = Number(input);
+function openPayModal(inv: any) {
+  payingInvoice.value = inv;
+  payForm.amount = Math.max(0, inv.patient_payable_idr - inv.paid_idr);
+  payForm.payment_method = 'cash';
+  payForm.reference_no = '';
+}
+
+async function submitPayment() {
+  if (!payingInvoice.value) return;
   error.value = '';
   try {
-    await apiFetch(`/api/invoices/${inv.id}/pay`, {
+    await apiFetch(`/api/invoices/${payingInvoice.value.id}/pay`, {
       method: 'POST',
-      body: JSON.stringify({ payment_method: 'cash', paid_idr: amount }),
+      body: JSON.stringify({
+        payment_method: payForm.payment_method,
+        paid_idr: Number(payForm.amount),
+        reference_no: payForm.reference_no || null,
+      }),
     });
-    notice.value = `Pembayaran tagihan ${inv.invoice_no} dicatat.`;
+    notice.value = `Pembayaran ${payingInvoice.value.invoice_no} berhasil dicatat.`;
+    payingInvoice.value = null;
     await loadAll();
   } catch (err: any) {
     error.value = err.message;
@@ -130,88 +162,220 @@ onMounted(loadAll);
 
 <template>
   <section class="stack">
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <span class="icon-squircle" data-tone="peach"><CreditCard :size="20" /></span>
+        <div><small>TOTAL INVOICE</small><strong>{{ invoices.length }}</strong><span class="meta">Umum, Cashless & Reimburse</span></div>
+      </div>
+      <div class="kpi-card">
+        <span class="icon-squircle" data-tone="yellow"><Wallet :size="20" /></span>
+        <div><small>PIUTANG ASURANSI</small><strong class="mono-num">{{ formatIdr(totalReceivable) }}</strong><span class="meta">Potong langsung pending klaim</span></div>
+      </div>
+      <div class="kpi-card">
+        <span class="icon-squircle" data-tone="blue"><ShieldCheck :size="20" /></span>
+        <div><small>MASTER PENJAMIN</small><strong>{{ insurers.length }}</strong><span class="meta">Asuransi & Perusahaan mitra</span></div>
+      </div>
+      <div class="kpi-card">
+        <span class="icon-squircle" data-tone="mint"><CreditCard :size="20" /></span>
+        <div><small>KEBIJAKAN CICILAN</small><strong>{{ allowPartial ? 'Aktif' : 'Penuh' }}</strong><span class="meta">Diatur dinamis per RS</span></div>
+      </div>
+    </div>
+
     <p v-if="error" class="alert-err">{{ error }}</p>
     <p v-if="notice" class="alert-ok">{{ notice }}</p>
 
-    <div class="two-col">
-      <form class="card form-stack" @submit.prevent="generateInvoice">
-        <h3>Buat / Hitung Tagihan (Umum, Potong Langsung & Reimburse)</h3>
-        <div class="form-grid">
-          <label>Kunjungan
-            <select v-model="genForm.encounter_id" required>
-              <option v-for="e in encounters" :key="e.id" :value="e.id">{{ e.encounter_no }} — {{ e.patient?.name }}</option>
-            </select>
-          </label>
-          <label>Penjamin / Asuransi
-            <select v-model="genForm.insurer_id" @change="syncDefaultClaimType">
-              <option value="">Umum / Pribadi</option>
-              <option v-for="ins in insurers" :key="ins.id" :value="ins.id">{{ ins.name }}</option>
-            </select>
-          </label>
-          <label v-if="genForm.insurer_id">Tipe Klaim Asuransi
-            <select v-model="genForm.insurance_claim_type">
-              <option value="direct_deduct">Potong Langsung (Cashless)</option>
-              <option value="reimburse">Reimburse (Pasien Bayar Penuh, Klaim Kwitansi)</option>
-            </select>
-          </label>
-          <label v-if="genForm.insurer_id">Nomor Polis / Kartu<input v-model.trim="genForm.insurance_policy_no" /></label>
-          <label>Konsultasi Tambahan (jika belum di Master Layanan)<input v-model.number="genForm.consultation_fee_idr" type="number" min="0" /></label>
-          <label>Diskon (IDR)<input v-model.number="genForm.discount_idr" type="number" min="0" /></label>
-        </div>
-        <button class="btn-primary" type="submit">Generate Tagihan</button>
-      </form>
-
-      <form class="card form-stack" @submit.prevent="createInsurer">
-        <h3>Tambah Master Asuransi / Penjamin</h3>
-        <div class="form-grid">
-          <label>Kode<input v-model.trim="insurerForm.code" required placeholder="ALLIANZ-01" /></label>
-          <label>Nama Penjamin<input v-model.trim="insurerForm.name" required /></label>
-          <label>Tipe Default<select v-model="insurerForm.default_claim_type"><option value="direct_deduct">Potong Langsung</option><option value="reimburse">Reimburse</option></select></label>
-          <label>Mode Tanggungan
-            <select v-model="insurerForm.coverage_mode">
-              <option value="full">100% Penuh</option>
-              <option value="percentage">Persentase (%)</option>
-              <option value="fixed_cap">Maksimal Plafon (IDR)</option>
-            </select>
-          </label>
-          <label>Nilai (% atau IDR)<input v-model.number="insurerForm.coverage_value" type="number" min="0" required /></label>
-        </div>
-        <button class="btn-primary" type="submit">Simpan Penjamin</button>
-      </form>
+    <div class="toolbar-row">
+      <div class="tab-bar">
+        <button type="button" :class="{ active: activeTab === 'invoices' }" @click="activeTab = 'invoices'">Tagihan & Kasir</button>
+        <button type="button" :class="{ active: activeTab === 'insurers' }" @click="activeTab = 'insurers'">Master Asuransi / Penjamin</button>
+      </div>
+      <div class="row-actions">
+        <div class="search-wrap"><Search :size="15" color="#7A94A6" /><input v-model.trim="searchQuery" placeholder="Cari invoice, pasien, penjamin..." /></div>
+        <button type="button" class="btn-secondary" @click="loadAll"><RefreshCw :size="14" /> Refresh</button>
+        <button type="button" class="btn-secondary" @click="showInsurerModal = true"><Plus :size="14" /> Penjamin</button>
+        <button type="button" class="btn-primary" @click="showGenModal = true"><Plus :size="14" /> Buat Tagihan</button>
+      </div>
     </div>
 
-    <div class="card">
-      <h3>Daftar Tagihan, Piutang Asuransi & Kasir ({{ invoices.length }})</h3>
+    <div v-if="activeTab === 'invoices'" class="card">
+      <div class="card-head"><h3>Daftar Tagihan & Klaim Asuransi ({{ filteredInvoices.length }})</h3></div>
       <table class="tbl">
-        <thead><tr><th>No. Invoice</th><th>Pasien & Penjamin</th><th>Total Tagihan</th><th>Asuransi vs Pasien</th><th>Status</th><th>Aksi</th></tr></thead>
+        <thead><tr><th>Invoice</th><th>Pasien & Skema</th><th>Total</th><th>Porsi Asuransi vs Pasien</th><th>Status</th><th>Aksi</th></tr></thead>
         <tbody>
-          <tr v-for="inv in invoices" :key="inv.id">
+          <tr v-for="inv in filteredInvoices" :key="inv.id">
             <td><code>{{ inv.invoice_no }}</code></td>
-            <td>
-              {{ inv.patient?.mrn }} · {{ inv.patient?.name }}
-              <div class="sub">{{ inv.insurer?.name || 'Umum' }} ({{ inv.insurance_claim_type }})</div>
-            </td>
-            <td><strong>{{ formatIdr(inv.total_idr) }}</strong></td>
-            <td>
+            <td><strong>{{ inv.patient?.name }}</strong><div class="sub">{{ inv.insurer?.name || 'Umum' }} · {{ inv.insurance_claim_type }}</div></td>
+            <td class="mono-num"><strong>{{ formatIdr(inv.total_idr) }}</strong></td>
+            <td class="mono-num">
               <div v-if="inv.insurer_covered_idr > 0">Asuransi: {{ formatIdr(inv.insurer_covered_idr) }}</div>
               <div>Pasien: {{ formatIdr(inv.patient_payable_idr) }} (Bayar: {{ formatIdr(inv.paid_idr) }})</div>
             </td>
             <td>
-              <code>{{ inv.status }}</code>
+              <span class="pill-badge" :data-tone="inv.status === 'paid' ? 'mint' : (inv.status === 'partial' ? 'yellow' : 'peach')">{{ inv.status }}</span>
               <div class="sub" v-if="inv.insurance_claim_status !== 'none'">Klaim: {{ inv.insurance_claim_status }}</div>
             </td>
             <td class="row-actions">
-              <button v-if="inv.status !== 'paid'" type="button" class="btn-small" @click="payInvoice(inv)">
-                {{ allowPartial ? 'Bayar / Cicil' : 'Lunasi' }}
-              </button>
-              <button v-if="inv.insurance_claim_status === 'pending_claim'" type="button" class="btn-small" @click="settleClaim(inv)">
-                Selesaikan Klaim
-              </button>
-              <button type="button" class="btn-small" @click="printReceipt(inv)">Cetak Kwitansi</button>
+              <button v-if="inv.status !== 'paid'" type="button" class="btn-small" @click="openPayModal(inv)">{{ allowPartial ? 'Bayar / Cicil' : 'Lunasi' }}</button>
+              <button v-if="inv.insurance_claim_status === 'pending_claim'" type="button" class="btn-small" @click="settleClaim(inv)">Settle Klaim</button>
+              <button type="button" class="btn-small" @click="printReceipt(inv)"><Printer :size="12" /> Kwitansi</button>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
+
+    <div v-else class="card">
+      <div class="card-head"><h3>Master Penjamin & Asuransi ({{ insurers.length }})</h3></div>
+      <table class="tbl">
+        <thead><tr><th>Kode & Nama</th><th>Tipe</th><th>Skema Default</th><th>Tanggungan</th></tr></thead>
+        <tbody>
+          <tr v-for="ins in insurers" :key="ins.id">
+            <td><code>{{ ins.code }}</code> · <strong>{{ ins.name }}</strong></td>
+            <td>{{ ins.insurer_type }}</td>
+            <td><span class="pill-badge" :data-tone="ins.default_claim_type === 'direct_deduct' ? 'blue' : 'lavender'">{{ ins.default_claim_type }}</span></td>
+            <td class="mono-num">{{ ins.coverage_mode }} ({{ ins.coverage_value }})</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <AppModal :open="showGenModal" title="Generate Tagihan Kunjungan" @close="showGenModal = false; billingGroupPopup = null">
+      <div class="form-stack">
+        <HisGroupField
+          title="1. Kunjungan Pasien"
+          :has-data="Boolean(genForm.encounter_id)"
+          badge="Wajib"
+          :items="[
+            { label: 'No. Kunjungan & Pasien', value: (() => { const e = encounters.find((x) => x.id === genForm.encounter_id); return e ? `${e.encounter_no} — ${e.patient?.name}` : '-'; })() },
+          ]"
+          @open="billingGroupPopup = 'encounter'"
+        />
+        <HisGroupField
+          title="2. Penjamin / Asuransi & Skema Klaim"
+          :has-data="Boolean(genForm.insurer_id)"
+          :items="[
+            { label: 'Penjamin', value: insurers.find((i) => i.id === genForm.insurer_id)?.name || 'Umum / Pribadi' },
+            { label: 'Skema & No. Polis', value: `${genForm.insurance_claim_type} · ${genForm.insurance_policy_no || '-'}` },
+          ]"
+          @open="billingGroupPopup = 'insurance'"
+        />
+        <HisGroupField
+          title="3. Jasa Konsultasi & Diskon (Opsional)"
+          :has-data="Boolean(genForm.consultation_fee_idr || genForm.discount_idr)"
+          :items="[
+            { label: 'Jasa Konsultasi Tambahan', value: formatIdr(genForm.consultation_fee_idr) },
+            { label: 'Diskon', value: formatIdr(genForm.discount_idr) },
+          ]"
+          @open="billingGroupPopup = 'fee'"
+        />
+      </div>
+      <template #footer>
+        <button type="button" class="btn-secondary" @click="showGenModal = false; billingGroupPopup = null">Batal</button>
+        <button type="button" class="btn-primary" @click="generateInvoice">Hitung &amp; Buat Tagihan</button>
+      </template>
+    </AppModal>
+
+    <AppModal
+      :open="Boolean(billingGroupPopup)"
+      nested
+      show-back
+      :title="
+        billingGroupPopup === 'encounter'
+          ? 'Pilih Kunjungan Pasien'
+          : billingGroupPopup === 'insurance'
+            ? 'Penjamin & Skema Klaim Asuransi'
+            : 'Jasa Konsultasi & Diskon'
+      "
+      @back="billingGroupPopup = null"
+      @close="billingGroupPopup = null"
+    >
+      <div v-if="billingGroupPopup === 'encounter'" class="form-stack">
+        <HisSelect
+          v-model="genForm.encounter_id"
+          label="Kunjungan Pasien"
+          searchable
+          :options="encounters.map((e) => ({ value: e.id, label: `${e.encounter_no} — ${e.patient?.name}` }))"
+        />
+      </div>
+      <div v-else-if="billingGroupPopup === 'insurance'" class="form-stack">
+        <HisSelect
+          v-model="genForm.insurer_id"
+          label="Penjamin / Asuransi"
+          placeholder="Umum / Pribadi"
+          clearable
+          :options="insurers.map((ins) => ({ value: ins.id, label: ins.name, subtitle: ins.default_claim_type }))"
+          @select="syncDefaultClaimType"
+          @clear="syncDefaultClaimType"
+        />
+        <HisSelect
+          v-if="genForm.insurer_id"
+          v-model="genForm.insurance_claim_type"
+          label="Tipe Klaim"
+          :options="[
+            { value: 'direct_deduct', label: 'Potong Langsung (Cashless)' },
+            { value: 'reimburse', label: 'Reimburse (Kwitansi Klaim)' },
+          ]"
+        />
+        <HisTextField v-if="genForm.insurer_id" v-model.trim="genForm.insurance_policy_no" label="Nomor Polis" placeholder="No. kartu / polis asuransi" />
+      </div>
+      <div v-else-if="billingGroupPopup === 'fee'" class="form-stack">
+        <HisTextField v-model.number="genForm.consultation_fee_idr" type="number" min="0" label="Jasa Konsultasi Tambahan (IDR)" />
+        <HisTextField v-model.number="genForm.discount_idr" type="number" min="0" label="Diskon (IDR)" />
+      </div>
+      <template #footer>
+        <button type="button" class="btn-primary" @click="billingGroupPopup = null">Simpan Bagian</button>
+      </template>
+    </AppModal>
+
+    <AppModal :open="showInsurerModal" title="Tambah Master Penjamin / Asuransi" @close="showInsurerModal = false">
+      <form id="bill-insurer-form" class="form-stack" @submit.prevent="createInsurer">
+        <HisTextField v-model.trim="insurerForm.code" label="Kode Penjamin" placeholder="INS-01" required />
+        <HisTextField v-model.trim="insurerForm.name" label="Nama Penjamin" placeholder="BPJS / Asuransi Swasta" required />
+        <HisSelect
+          v-model="insurerForm.default_claim_type"
+          label="Tipe Klaim Default"
+          :options="[
+            { value: 'direct_deduct', label: 'Potong Langsung' },
+            { value: 'reimburse', label: 'Reimburse' },
+          ]"
+        />
+        <HisSelect
+          v-model="insurerForm.coverage_mode"
+          label="Mode Tanggungan"
+          :options="[
+            { value: 'full', label: '100% Penuh' },
+            { value: 'percentage', label: 'Persentase (%)' },
+            { value: 'fixed_cap', label: 'Maksimal Plafon (IDR)' },
+          ]"
+        />
+        <HisTextField v-model.number="insurerForm.coverage_value" type="number" min="0" label="Nilai (% atau IDR)" required />
+      </form>
+      <template #footer>
+        <button type="button" class="btn-secondary" @click="showInsurerModal = false">Batal</button>
+        <button type="submit" form="bill-insurer-form" class="btn-primary">Simpan Penjamin</button>
+      </template>
+    </AppModal>
+
+    <AppModal :open="Boolean(payingInvoice)" title="Catat Pembayaran Pasien" @close="payingInvoice = null">
+      <form id="bill-pay-form" class="form-stack" @submit.prevent="submitPayment" v-if="payingInvoice">
+        <p class="sub">Invoice: <code>{{ payingInvoice.invoice_no }}</code> · Sisa tagihan pasien: <strong>{{ formatIdr(payingInvoice.patient_payable_idr - payingInvoice.paid_idr) }}</strong></p>
+        <HisTextField v-model.number="payForm.amount" type="number" min="1" label="Nominal Dibayar (IDR)" required />
+        <HisSelect
+          v-model="payForm.payment_method"
+          label="Metode Pembayaran"
+          :options="[
+            { value: 'cash', label: 'Tunai' },
+            { value: 'qris', label: 'QRIS' },
+            { value: 'transfer', label: 'Transfer Bank' },
+            { value: 'debit', label: 'Kartu Debit' },
+          ]"
+        />
+        <HisTextField v-model.trim="payForm.reference_no" label="No. Referensi (Opsional)" placeholder="No. trace EDC / transfer" />
+      </form>
+      <template #footer>
+        <button type="button" class="btn-secondary" @click="payingInvoice = null">Batal</button>
+        <button type="submit" form="bill-pay-form" class="btn-primary">Simpan Pembayaran</button>
+      </template>
+    </AppModal>
   </section>
 </template>
