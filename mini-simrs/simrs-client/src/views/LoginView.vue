@@ -52,7 +52,7 @@ async function submitLogin() {
         <p class="lead">Gunakan akun staf sesuai peran operasional Anda.</p>
 
         <HisTextField v-model.trim="email" type="email" label="Email Staf" placeholder="nama@rs.id" required>
-          <template #prepend-inner><Mail :size="15" /></template>
+          <template #prepend-inner><Mail :size="14" /></template>
         </HisTextField>
 
         <HisTextField
@@ -64,7 +64,7 @@ async function submitLogin() {
           :clearable="false"
           required
         >
-          <template #prepend-inner><Lock :size="15" /></template>
+          <template #prepend-inner><Lock :size="14" /></template>
         </HisTextField>
 
         <p v-if="error" class="alert-err">{{ error }}</p>

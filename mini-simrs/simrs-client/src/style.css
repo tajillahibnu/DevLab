@@ -279,8 +279,21 @@ main { padding: 26px clamp(20px, 3.6vw, 44px) 52px; max-width: 1480px; width: 10
   padding: 0 12px;
   height: 40px;
   min-width: 240px;
+  transition: border-color .15s, box-shadow .15s;
 }
-.search-wrap input { border: 0; outline: none; background: transparent; width: 100%; font-size: 13px; color: var(--ink-primary); }
+.search-wrap:focus-within {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px rgba(188, 227, 255, .42);
+}
+.search-wrap input {
+  border: 0 !important;
+  outline: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+  width: 100%;
+  font-size: 13px;
+  color: var(--ink-primary);
+}
 
 /* Forms & Controls */
 .form-stack { display: flex; flex-direction: column; gap: 13px; }
@@ -408,6 +421,14 @@ main { padding: 26px clamp(20px, 3.6vw, 44px) 52px; max-width: 1480px; width: 10
 .his-input:disabled {
   opacity: .55;
   cursor: not-allowed;
+}
+.his-input:-webkit-autofill,
+.his-input:-webkit-autofill:hover,
+.his-input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 100px var(--bg-surface) inset !important;
+  -webkit-text-fill-color: var(--his-ink) !important;
+  caret-color: var(--his-ink);
+  transition: background-color 5000s ease-in-out 0s;
 }
 textarea.his-input {
   resize: none;
@@ -814,16 +835,25 @@ textarea.his-input {
   background: var(--bg-surface);
   border: 1px solid var(--border-soft);
   border-radius: 20px;
-  padding: 30px;
+  padding: 32px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
   box-shadow: 0 24px 60px rgba(24, 56, 79, .1);
 }
 .login-box h3 { margin: 0; font-size: 22px; font-weight: 800; color: var(--ink-primary); }
-.login-box p.lead { margin: 0; font-size: 13px; color: var(--ink-secondary); }
-.login-box label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: var(--ink-secondary); }
-.login-box input:not(.his-input) { padding: 10px 12px; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--bg-subtle); }
+.login-box p.lead { margin: -8px 0 2px; font-size: 13px; color: var(--ink-secondary); }
+.login-box label:not(.his-label-float):not(.his-box-label):not(.his-check-row) { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: var(--ink-secondary); }
+.login-box .his-prepend {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: #edf6fc;
+  color: var(--brand-accent);
+}
+.login-box .his-label-float.with-prepend:not(.floated) {
+  left: 34px;
+}
 .demo-hint { color: var(--ink-muted); font-size: 11px; line-height: 1.55; }
 
 /* Modals & Print Slip (worklist single-column 480px HIS dialog + Group Popup) */
