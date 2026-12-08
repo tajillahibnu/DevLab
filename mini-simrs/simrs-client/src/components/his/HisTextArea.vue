@@ -21,7 +21,7 @@ const model = defineModel<string | number | null | undefined>({ default: '' });
 
 const props = withDefaults(defineProps<HisTextAreaProps>(), {
   id: () => useId(),
-  variant: 'underline',
+  variant: 'boxed',
   rows: 2,
   clearable: true,
 });
@@ -75,7 +75,19 @@ watch(() => model.value, () => nextTick(autoResize));
     ]"
   >
     <label
-      v-if="variant === 'underline' && label"
+      v-if="variant === 'boxed' && label"
+      :for="id"
+      class="his-field-label"
+      :class="{
+        'is-focused': isFocused,
+        'is-error': isError,
+      }"
+    >
+      {{ label }}
+    </label>
+
+    <label
+      v-else-if="variant === 'underline' && label"
       :for="id"
       class="his-label-float"
       :class="{ floated: isFloated, error: isError }"
@@ -86,14 +98,17 @@ watch(() => model.value, () => nextTick(autoResize));
     <div
       :class="
         variant === 'boxed'
-          ? ['his-box', isFocused ? 'his-box--focused' : '', isError ? 'his-box--error' : '']
+          ? [
+              'his-box',
+              'his-box--textarea',
+              isFocused ? 'his-box--focused' : '',
+              isError ? 'his-box--error' : '',
+              disabled ? 'his-box--disabled' : '',
+            ]
           : 'his-control-row his-control-row--textarea'
       "
     >
       <div class="his-box-body">
-        <label v-if="variant === 'boxed' && hasValue && label" :for="id" class="his-box-label">
-          {{ label }}
-        </label>
         <textarea
           :id="id"
           ref="textareaRef"

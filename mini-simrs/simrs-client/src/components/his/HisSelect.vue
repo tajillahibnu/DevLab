@@ -34,7 +34,7 @@ const props = withDefaults(defineProps<HisSelectProps>(), {
   options: () => [],
   itemTitle: 'label',
   itemValue: 'value',
-  variant: 'underline',
+  variant: 'boxed',
   size: 'md',
   clearable: false,
   searchable: false,
@@ -193,7 +193,19 @@ onUnmounted(() => {
     ]"
   >
     <label
-      v-if="variant === 'underline' && label"
+      v-if="variant === 'boxed' && label"
+      :for="id"
+      class="his-field-label"
+      :class="{
+        'is-focused': isFocused || isOpen,
+        'is-error': isError,
+      }"
+    >
+      {{ label }}
+    </label>
+
+    <label
+      v-else-if="variant === 'underline' && label"
       :for="id"
       class="his-label-float"
       :class="{
@@ -219,6 +231,7 @@ onUnmounted(() => {
               size === 'sm' ? 'his-box--sm' : '',
               isFocused || isOpen ? 'his-box--focused' : '',
               isError ? 'his-box--error' : '',
+              disabled ? 'his-box--disabled' : '',
             ]
           : 'his-control-row'
       "
@@ -234,9 +247,6 @@ onUnmounted(() => {
       </span>
 
       <div class="his-box-body">
-        <label v-if="variant === 'boxed' && hasValue && label" class="his-box-label">
-          {{ label }}
-        </label>
         <div class="his-select-value">
           <span v-if="displayLabel">{{ displayLabel }}</span>
           <span v-else-if="placeholder && (variant === 'boxed' || !label || isOpen)" class="his-select-placeholder">

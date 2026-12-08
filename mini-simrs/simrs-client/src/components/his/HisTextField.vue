@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useSlots } from 'vue';
-import { X } from 'lucide-vue-next';
+import { Eye, EyeOff, X } from 'lucide-vue-next';
 
 export interface HisTextFieldProps {
   id?: string;
@@ -30,7 +30,7 @@ const model = defineModel<string | number | null | undefined>({ default: '' });
 const props = withDefaults(defineProps<HisTextFieldProps>(), {
   id: () => useId(),
   type: 'text',
-  variant: 'underline',
+  variant: 'boxed',
   size: 'md',
   clearable: true,
   autocomplete: 'off',
@@ -120,7 +120,19 @@ defineExpose({
     ]"
   >
     <label
-      v-if="variant === 'underline' && label"
+      v-if="variant === 'boxed' && label"
+      :for="id"
+      class="his-field-label"
+      :class="{
+        'is-focused': isFocused,
+        'is-error': isError,
+      }"
+    >
+      {{ label }}
+    </label>
+
+    <label
+      v-else-if="variant === 'underline' && label"
       :for="id"
       class="his-label-float"
       :class="{
@@ -140,6 +152,7 @@ defineExpose({
               size === 'sm' ? 'his-box--sm' : '',
               isFocused ? 'his-box--focused' : '',
               isError ? 'his-box--error' : '',
+              disabled ? 'his-box--disabled' : '',
             ]
           : 'his-control-row'
       "
@@ -148,10 +161,7 @@ defineExpose({
         <slot name="prepend-inner" />
       </span>
 
-      <div :class="variant === 'boxed' ? 'his-box-body' : 'his-box-body'">
-        <label v-if="variant === 'boxed' && hasValue && label" :for="id" class="his-box-label">
-          {{ label }}
-        </label>
+      <div class="his-box-body">
         <input
           :id="id"
           ref="inputRef"
@@ -179,12 +189,14 @@ defineExpose({
         <button
           v-if="showPasswordToggle"
           type="button"
-          class="his-pw-dot"
-          tabindex="-1"
+          class="his-icon-btn his-pw-toggle"
+          :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'"
+          :aria-pressed="showPassword"
           :title="showPassword ? 'Sembunyikan sandi' : 'Tampilkan sandi'"
           @click.stop="showPassword = !showPassword"
         >
-          <span v-if="showPassword" />
+          <EyeOff v-if="showPassword" :size="16" />
+          <Eye v-else :size="16" />
         </button>
 
         <button

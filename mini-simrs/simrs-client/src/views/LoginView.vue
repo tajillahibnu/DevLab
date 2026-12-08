@@ -51,8 +51,15 @@ async function submitLogin() {
         <h3>Masuk Staf RS</h3>
         <p class="lead">Gunakan akun staf sesuai peran operasional Anda.</p>
 
-        <HisTextField v-model.trim="email" type="email" label="Email Staf" placeholder="nama@rs.id" required>
-          <template #prepend-inner><Mail :size="14" /></template>
+        <HisTextField
+          v-model.trim="email"
+          type="email"
+          label="Email Staf"
+          placeholder="nama@rs.id"
+          autocomplete="username"
+          required
+        >
+          <template #prepend-inner><Mail :size="15" /></template>
         </HisTextField>
 
         <HisTextField
@@ -60,11 +67,12 @@ async function submitLogin() {
           type="password"
           label="Kata Sandi"
           placeholder="Masukkan kata sandi"
+          autocomplete="current-password"
           show-password-toggle
           :clearable="false"
           required
         >
-          <template #prepend-inner><Lock :size="14" /></template>
+          <template #prepend-inner><Lock :size="15" /></template>
         </HisTextField>
 
         <p v-if="error" class="alert-err">{{ error }}</p>

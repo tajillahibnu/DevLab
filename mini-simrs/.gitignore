@@ -1,0 +1,27 @@
+# Build outputs
+dist/
+**/dist/
+**/public/build/
+**/public/hot
+
+# Dependencies
+node_modules/
+**/node_modules/
+vendor/
+**/vendor/
+
+# Environment & secrets
+.env
+.env.backup
+.env.production
+**/.env
+**/.env.backup
+**/.env.production
+
+# Logs & caches
+*.log
+.DS_Store
+Thumbs.db
+.phpunit.result.cache
+**/.phpunit.result.cache
+**/.phpunit.cache
