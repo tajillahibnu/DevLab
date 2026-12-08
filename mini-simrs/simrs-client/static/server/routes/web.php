@@ -1,16 +1,18 @@
 <?php
 
-use App\Http\Controllers\AuthController;
-use App\Http\Controllers\BillingController;
-use App\Http\Controllers\ClinicalController;
-use App\Http\Controllers\HrisController;
-use App\Http\Controllers\InventoryController;
-use App\Http\Controllers\LicenseController;
-use App\Http\Controllers\PharmacyController;
-use App\Http\Controllers\PrintController;
-use App\Http\Controllers\QueueController;
-use App\Http\Controllers\ServiceCatalogController;
 use Illuminate\Support\Facades\Route;
+use Modules\Auth\Controllers\AuthController;
+use Modules\Billing\Controllers\BillingController;
+use Modules\His\Controllers\ClinicalController;
+use Modules\His\Controllers\ServiceCatalogController;
+use Modules\Hris\Controllers\HrisController;
+use Modules\Inventory\Controllers\InventoryController;
+use Modules\License\Controllers\LicenseController;
+use Modules\License\Controllers\PrintController;
+use Modules\Management\Controllers\MenuController;
+use Modules\Management\Controllers\RoleController;
+use Modules\Pharmacy\Controllers\PharmacyController;
+use Modules\Queue\Controllers\QueueController;
 
 Route::get('/', function () {
     return view('welcome');
@@ -31,7 +33,22 @@ Route::prefix('api')->group(function () {
     Route::middleware('auth:web')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
+        Route::post('/switch-role', [AuthController::class, 'switchRole']);
+        Route::get('/menus', [MenuController::class, 'myMenus']);
         Route::get('/rbac/roles', [AuthController::class, 'roles']);
+
+        // Dynamic Menu, Directory, Role & Permission Management (Superadmin / rbac.manage)
+        Route::prefix('management')->middleware('permission:rbac.manage')->group(function () {
+            Route::get('/menus', [MenuController::class, 'index']);
+            Route::post('/menus', [MenuController::class, 'store']);
+            Route::patch('/menus/{menu}', [MenuController::class, 'update']);
+            Route::delete('/menus/{menu}', [MenuController::class, 'destroy']);
+
+            Route::get('/roles', [RoleController::class, 'index']);
+            Route::post('/roles', [RoleController::class, 'store']);
+            Route::patch('/roles/{role}', [RoleController::class, 'update']);
+            Route::post('/users/{user}/roles', [RoleController::class, 'syncUserRoles']);
+        });
 
         // Print Gate & License Status (readable by authenticated staff)
         Route::get('/license/status', [LicenseController::class, 'status']);

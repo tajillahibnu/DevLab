@@ -2,12 +2,14 @@
 
 namespace Database\Seeders;
 
-use App\Models\Installation;
-use App\Models\Organization;
-use App\Models\Package;
+use Modules\Client\Models\Installation;
+use Modules\Client\Models\Organization;
+use Modules\Billing\Models\Package;
 use App\Models\User;
-use App\Services\CryptoSigningService;
-use App\Support\Rbac;
+use Modules\License\Services\CryptoSigningService;
+use Modules\Auth\Support\Rbac;
+use Modules\Management\Models\Role;
+use Modules\Management\Services\RbacSyncService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -19,6 +21,7 @@ class DatabaseSeeder extends Seeder
             ['email' => 'superadmin@id-grow.id'],
             [
                 'name' => 'Superadmin Dev',
+                'username' => 'superadmin',
                 'password' => Hash::make('password'),
                 'role' => Rbac::ROLE_SUPERADMIN,
                 'organization_id' => null,
@@ -26,10 +29,11 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        User::updateOrCreate(
+        $finance = User::updateOrCreate(
             ['email' => 'finance@id-grow.id'],
             [
                 'name' => 'Finance Verifier',
+                'username' => 'finance',
                 'password' => Hash::make('password'),
                 'role' => Rbac::ROLE_FINANCE,
                 'organization_id' => null,
@@ -49,16 +53,31 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        User::updateOrCreate(
+        $clientUser = User::updateOrCreate(
             ['email' => 'client@rsharapansehat.id'],
             [
                 'name' => 'IT RS Harapan Sehat',
+                'username' => 'client',
                 'password' => Hash::make('password'),
                 'role' => Rbac::ROLE_CLIENT,
                 'organization_id' => $org->id,
                 'is_active' => true,
             ]
         );
+
+        $rbac = app(RbacSyncService::class);
+        $rbac->ensureDefaultsSeeded();
+        foreach ([$superadmin, $finance, $clientUser] as $u) {
+            $rbac->syncUserDefaultRole($u);
+        }
+
+        $roleIdsBySlug = Role::pluck('id', 'slug');
+        if (isset($roleIdsBySlug['admin'], $roleIdsBySlug['finance'])) {
+            $superadmin->roles()->syncWithoutDetaching([
+                $roleIdsBySlug['admin'] => ['is_primary' => false],
+                $roleIdsBySlug['finance'] => ['is_primary' => false],
+            ]);
+        }
 
         Installation::firstOrCreate(
             ['installation_uid' => 'INST-RS-DEMO-LAN'],

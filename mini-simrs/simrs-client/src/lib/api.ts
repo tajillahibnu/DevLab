@@ -1,12 +1,36 @@
 import { reactive } from 'vue';
 
+export interface AssignedRole {
+  id: number;
+  name: string;
+  slug: string;
+  is_primary: boolean;
+}
+
+export interface DynamicMenuItem {
+  id: number;
+  label: string;
+  menu_type?: 'category' | 'folder' | 'item';
+  subtitle?: string | null;
+  icon?: string | null;
+  tone?: string;
+  to: string;
+  parent_id?: number | null;
+  order_num: number;
+  component_key?: string | null;
+  children?: DynamicMenuItem[];
+}
+
 export interface SimrsUser {
   id: number;
   name: string;
+  username?: string | null;
   email: string;
   role: string;
+  active_role_id?: number | null;
   role_label: string;
   permissions: string[];
+  assigned_roles?: AssignedRole[];
 }
 
 export interface PrintEligibility {
@@ -23,11 +47,13 @@ export type PrintDocType = 'queue_ticket' | 'soap_resume' | 'pharmacy_label' | '
 
 export const clientState = reactive<{
   user: SimrsUser | null;
+  menus: DynamicMenuItem[];
   loaded: boolean;
   printEligibility: PrintEligibility | null;
   printModalDoc: { type: PrintDocType; payload: any } | null;
 }>({
   user: null,
+  menus: [],
   loaded: false,
   printEligibility: null,
   printModalDoc: null,
@@ -73,17 +99,28 @@ export async function apiFetch<T = any>(url: string, options: RequestInit = {}):
 export async function fetchMe(force = false): Promise<SimrsUser | null> {
   if (clientState.loaded && !force && clientState.user) return clientState.user;
   try {
-    const res = await apiFetch<{ user: SimrsUser }>('/api/me');
+    const res = await apiFetch<{ user: SimrsUser; menus?: DynamicMenuItem[] }>('/api/me');
     clientState.user = res.user;
+    clientState.menus = res.menus || [];
     clientState.loaded = true;
     await refreshPrintStatus();
     return res.user;
   } catch {
     clientState.user = null;
+    clientState.menus = [];
     clientState.loaded = true;
     clientState.printEligibility = null;
     return null;
   }
+}
+
+export async function switchRole(roleId: number): Promise<void> {
+  const res = await apiFetch<{ user: SimrsUser; menus?: DynamicMenuItem[] }>('/api/switch-role', {
+    method: 'POST',
+    body: JSON.stringify({ role_id: roleId }),
+  });
+  clientState.user = res.user;
+  clientState.menus = res.menus || [];
 }
 
 export async function refreshPrintStatus(): Promise<void> {
@@ -103,6 +140,7 @@ export async function logout(): Promise<void> {
     await apiFetch('/api/logout', { method: 'POST' });
   } finally {
     clientState.user = null;
+    clientState.menus = [];
     clientState.loaded = false;
     clientState.printEligibility = null;
     csrfToken = null;

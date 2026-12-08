@@ -2,20 +2,23 @@
 
 namespace Tests\Feature;
 
-use App\Models\InstallationSetting;
-use App\Models\Insurer;
-use App\Models\Item;
-use App\Models\ItemBatch;
-use App\Models\Patient;
-use App\Models\QueueChannel;
-use App\Models\Reservation;
-use App\Models\Room;
-use App\Models\ServiceCatalog;
-use App\Models\StaffProfile;
-use App\Models\SyncOutbox;
-use App\Models\Unit;
+use Modules\His\Models\Encounter;
+use Modules\Queue\Models\Queue;
+
+use Modules\License\Models\InstallationSetting;
+use Modules\Billing\Models\Insurer;
+use Modules\Inventory\Models\Item;
+use Modules\Inventory\Models\ItemBatch;
+use Modules\His\Models\Patient;
+use Modules\Queue\Models\QueueChannel;
+use Modules\Queue\Models\Reservation;
+use Modules\Hris\Models\Room;
+use Modules\His\Models\ServiceCatalog;
+use Modules\Hris\Models\StaffProfile;
+use Modules\License\Models\SyncOutbox;
+use Modules\Hris\Models\Unit;
 use App\Models\User;
-use App\Support\HospitalRbac;
+use Modules\Auth\Support\HospitalRbac;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -666,5 +669,112 @@ class SimrsClientFoundationTest extends TestCase
         openssl_sign("{$header}.{$payload}", $sig, $privPem, OPENSSL_ALGO_SHA256);
 
         return "{$header}.{$payload}." . $b64($sig);
+    }
+
+    public function test_staff_can_login_with_email_or_username(): void
+    {
+        $user = User::factory()->create([
+            'username' => 'superadmin',
+            'email' => 'superadmin@rs.id',
+            'password' => 'secret1234',
+            'role' => HospitalRbac::ROLE_SUPER_ADMIN,
+            'is_active' => true,
+        ]);
+
+        // Login with username
+        $this->postJson('/api/login', [
+            'identity' => 'superadmin',
+            'password' => 'secret1234',
+        ])->assertOk()->assertJsonPath('user.id', $user->id);
+
+        $this->postJson('/api/logout')->assertOk();
+
+        // Login with email via identity
+        $this->postJson('/api/login', [
+            'identity' => 'superadmin@rs.id',
+            'password' => 'secret1234',
+        ])->assertOk()->assertJsonPath('user.role', HospitalRbac::ROLE_SUPER_ADMIN);
+    }
+
+    public function test_dynamic_menus_multi_role_switch_and_superadmin_management_boundary(): void
+    {
+        app(\Modules\Management\Services\RbacSyncService::class)->ensureDefaultsSeeded();
+
+        $superadmin = User::factory()->create([
+            'username' => 'dev.root',
+            'email' => 'dev.root@rs.id',
+            'role' => HospitalRbac::ROLE_SUPER_ADMIN,
+            'is_active' => true,
+        ]);
+        $adminRs = User::factory()->create([
+            'username' => 'admin.poli',
+            'email' => 'admin.poli@rs.id',
+            'role' => HospitalRbac::ROLE_ADMIN_RS,
+            'is_active' => true,
+        ]);
+        $multiUser = User::factory()->create([
+            'username' => 'dr.budi',
+            'email' => 'dr.budi@rs.id',
+            'role' => HospitalRbac::ROLE_DOKTER,
+            'is_active' => true,
+        ]);
+
+        $dokterRole = \Modules\Management\Models\Role::where('slug', HospitalRbac::ROLE_DOKTER)->firstOrFail();
+        $kasirRole = \Modules\Management\Models\Role::where('slug', HospitalRbac::ROLE_KASIR)->firstOrFail();
+        $superRole = \Modules\Management\Models\Role::where('slug', HospitalRbac::ROLE_SUPER_ADMIN)->firstOrFail();
+
+        // Admin RS cannot access developer menu/role management
+        $this->actingAs($adminRs);
+        $this->getJson('/api/management/menus')->assertForbidden();
+
+        // Superadmin can create a parent folder & child menu, and assign to role
+        $this->actingAs($superadmin);
+        $folderId = $this->postJson('/api/management/menus', [
+            'label' => 'Folder Operasional',
+            'icon' => 'Folder',
+            'tone' => 'blue',
+            'to' => '#operasional',
+            'order_num' => 5,
+            'role_ids' => [$dokterRole->id],
+        ])->assertCreated()->json('menu.id');
+
+        $childId = $this->postJson('/api/management/menus', [
+            'label' => 'Sub Antrian',
+            'to' => '/antrian',
+            'parent_id' => $folderId,
+            'component_key' => 'antrian',
+            'order_num' => 6,
+            'role_ids' => [$dokterRole->id],
+        ])->assertCreated()->json('menu.id');
+
+        // Anti-cycle protection: cannot set folder's parent to its own child
+        $this->patchJson("/api/management/menus/{$folderId}", [
+            'parent_id' => $childId,
+        ])->assertStatus(422)->assertJsonValidationErrors('parent_id');
+
+        // Assign multi-role (dokter + kasir) to multiUser
+        $this->postJson("/api/management/users/{$multiUser->id}/roles", [
+            'role_ids' => [$dokterRole->id, $kasirRole->id],
+            'primary_role_id' => $dokterRole->id,
+        ])->assertOk();
+
+        // Multi-role user starts as dokter (can rajal.soap, cannot billing.manage)
+        $this->actingAs($multiUser);
+        $this->getJson('/api/me')
+            ->assertOk()
+            ->assertJsonPath('user.role', HospitalRbac::ROLE_DOKTER)
+            ->assertJsonCount(2, 'user.assigned_roles');
+        $this->getJson('/api/invoices')->assertForbidden();
+
+        // Cannot switch to unassigned superadmin role
+        $this->postJson('/api/switch-role', ['role_id' => $superRole->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('role_id');
+
+        // Switch to kasir: now billing works and menus reflect kasir
+        $this->postJson('/api/switch-role', ['role_id' => $kasirRole->id])
+            ->assertOk()
+            ->assertJsonPath('user.role', HospitalRbac::ROLE_KASIR);
+        $this->getJson('/api/invoices')->assertOk();
     }
 }

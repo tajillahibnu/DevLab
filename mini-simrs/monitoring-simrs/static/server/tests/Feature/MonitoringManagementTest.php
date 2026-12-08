@@ -2,15 +2,17 @@
 
 namespace Tests\Feature;
 
-use App\Models\BalanceLedger;
-use App\Models\Installation;
-use App\Models\Order;
-use App\Models\Organization;
-use App\Models\Package;
-use App\Models\SigningKey;
+use Modules\License\Models\Activation;
+
+use Modules\Billing\Models\BalanceLedger;
+use Modules\Client\Models\Installation;
+use Modules\Billing\Models\Order;
+use Modules\Client\Models\Organization;
+use Modules\Billing\Models\Package;
+use Modules\License\Models\SigningKey;
 use App\Models\User;
-use App\Services\CryptoSigningService;
-use App\Support\Rbac;
+use Modules\License\Services\CryptoSigningService;
+use Modules\Auth\Support\Rbac;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 

@@ -74,7 +74,7 @@ Mengikuti bagian tengah referensi *Medica UI Kit* (*Categories*):
 - **Ikon Vektor**: `lucide-vue-next` (MIT open-source, sama dengan `worklist`), dibungkus *squircle*/*circle* berlatar 6 warna pastel.
 - **Radius Sudut (*Border Radius*)**:
   - Kartu besar & Modal: `16px` (menggantikan sudut tajam `rounded-none`/`rounded-sm` yang kaku pada referensi lama `worklist`, agar selaras dengan kartu lembut *Medica UI Kit*).
-  - Tab bar, Input & Tombol: `10px`.
+  - Tab bar & Tombol: `10px`; Input (`HisTextField`, `HisTextArea`, `HisSelect`): `6px` (`rounded-md`).
   - Badge status & Pill: `9999px` (*pill*) atau `8px` (*squircle* ikon).
 - **Bayangan (*Elevation*)**: halus dan bernapas (`0 12px 32px rgba(24, 56, 79, 0.06)`), bukan *drop-shadow* hitam pekat.
 
@@ -101,14 +101,12 @@ Agar seluruh modul `simrs-client` dan `monitoring-simrs` rapi dan konsisten, set
    - Avatar inisial bulat pastel untuk nama pasien/pegawai.
    - Tipografi 2 baris per sel utama (Judul tebal + meta monospace kecil di bawahnya).
    - Kolom aksi ringkas di kanan dengan tombol sekunder bersih.
-6. **Konsep Input HIS (`worklist/src/features/his/components`) — Floating Underline + Boxed**
-   - Mengikuti pola `TextField.vue`, `TextAreaField.vue`, `Select.vue`, `Autocomplete.vue`, dan `Checkbox.vue` pada modul HIS di `worklist`:
-     - **Floating Label (`variant="underline"`, default seluruh form)**: label beristirahat di dalam baris input saat kosong, lalu melayang ke atas (`10px`, bold uppercase, berwarna aksen fokus) saat fokus atau terisi. Untuk tipe temporal (`date`, `time`, `color`), label selalu mengambang di atas agar tidak bertabrakan dengan masker bawaan browser.
-     - **Garis Bawah Beranimasi**: garis dasar tipis dengan garis aksen aktif (`scaleX(0) -> scaleX(1)`) yang melebar mulus dari tengah saat fokus atau error, tanpa kotak border kaku di seluruh form.
-     - **Aksi Dalam Baris**: tombol bersihkan cepat (`×`) saat terisi, indikator buka/tutup sandi bulat (`showPasswordToggle`), dan chevron berputar `180°` pada pilihan dropdown searchable (`HisSelect`).
-     - **Guide & Error Text**: teks panduan (`guideText`) tampil dinamis saat fokus; pesan error (`errorText`) tampil merah dengan garis error.
-     - **Varian `boxed`** opsional untuk toolbar/pencarian cepat, dengan label mini di dalam box saat terisi.
-     - **HIS Checkbox (`HisCheckbox`)**: indikator bulat/kotak dengan animasi centang, menggantikan checkbox bawaan browser.
+6. **Konsep Input HIS (`simrs-client/src/components/ui`) — Rencana Base Design**
+   - **Rencana Style Aktif Saat Ini (2 Opsi Terpilih)**:
+     - **Opsi 0 — Static Top Label + Clean White Box (Aktif Default di `simrs-client`)**: label statis jelas di atas kontainer (`12px`, `--ink-secondary`), wadah ber-radius `6px` (`rounded-md`) berlatar putih bersih (`#FFFFFF`) dengan border `#C5D7E6` saat istirahat (sedangkan `#F1F6FA` khusus untuk state *disabled*), dan berubah menjadi border `#356F92` + *focus ring* pastel biru (`rgba(188, 227, 255, 0.5)`) saat fokus. Ikon menyatu langsung dengan latar input (tanpa kotak *squircle* terpisah) dan toggle sandi memakai ikon `Eye` / `EyeOff` yang aksesibel via keyboard.
+     - **Opsi 2 — Outlined Notch Label (Rencana Alternatif / Kandidat)**: kontainer putih ber-border `1.5px` dengan label melayang memotong garis border atas (*notch*) saat fokus/terisi; disiapkan sebagai opsi hemat ruang vertikal untuk modal form klinis panjang.
+   - **Legacy / Opt-in (`variant="underline"`)**: pola garis bawah beranimasi tetap tersedia secara opt-in, namun tidak lagi menjadi default `simrs-client`.
+   - **Aksi & Validasi Standar**: tombol bersihkan cepat (`×`) saat terisi, teks panduan dinamis (`guideText`), pesan error (`errorText`) dengan aksen `--his-error` (`#BE2B55`), serta **HIS Checkbox (`HisCheckbox`)** pengganti checkbox bawaan browser.
    - Aksen fokus diselaraskan dengan palet Medica (`#356F92` pada Light Mode `simrs-client`, `#BCE3FF` pada Dark Mode `monitoring-simrs`).
 
 ---

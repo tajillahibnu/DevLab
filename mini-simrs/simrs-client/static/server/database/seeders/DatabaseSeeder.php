@@ -2,20 +2,22 @@
 
 namespace Database\Seeders;
 
-use App\Models\DoctorSchedule;
-use App\Models\InstallationSetting;
-use App\Models\Insurer;
-use App\Models\Item;
-use App\Models\ItemBatch;
-use App\Models\Patient;
-use App\Models\QueueChannel;
-use App\Models\Room;
-use App\Models\ServiceCatalog;
-use App\Models\Shift;
-use App\Models\StaffProfile;
-use App\Models\Unit;
+use Modules\Hris\Models\DoctorSchedule;
+use Modules\License\Models\InstallationSetting;
+use Modules\Billing\Models\Insurer;
+use Modules\Inventory\Models\Item;
+use Modules\Inventory\Models\ItemBatch;
+use Modules\His\Models\Patient;
+use Modules\Queue\Models\QueueChannel;
+use Modules\Hris\Models\Room;
+use Modules\His\Models\ServiceCatalog;
+use Modules\Hris\Models\Shift;
+use Modules\Hris\Models\StaffProfile;
+use Modules\Hris\Models\Unit;
 use App\Models\User;
-use App\Support\HospitalRbac;
+use Modules\Auth\Support\HospitalRbac;
+use Modules\Management\Models\Role;
+use Modules\Management\Services\RbacSyncService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -49,10 +51,22 @@ class DatabaseSeeder extends Seeder
             ]);
         }
 
-        User::updateOrCreate(
+        $superAdminUser = User::updateOrCreate(
+            ['email' => 'superadmin@rsharapansehat.id'],
+            [
+                'name' => 'Super Admin SIMRS',
+                'username' => 'superadmin',
+                'password' => Hash::make('password'),
+                'role' => HospitalRbac::ROLE_SUPER_ADMIN,
+                'is_active' => true,
+            ]
+        );
+
+        $adminRsUser = User::updateOrCreate(
             ['email' => 'admin.rs@rsharapansehat.id'],
             [
                 'name' => 'Admin IT RS',
+                'username' => 'admin.rs',
                 'password' => Hash::make('password'),
                 'role' => HospitalRbac::ROLE_ADMIN_RS,
                 'is_active' => true,
@@ -63,41 +77,65 @@ class DatabaseSeeder extends Seeder
             ['email' => 'dokter@rsharapansehat.id'],
             [
                 'name' => 'dr. Anisa Pratama',
+                'username' => 'dokter',
                 'password' => Hash::make('password'),
                 'role' => HospitalRbac::ROLE_DOKTER,
                 'is_active' => true,
             ]
         );
 
-        User::updateOrCreate(
+        $perawatUser = User::updateOrCreate(
             ['email' => 'perawat@rsharapansehat.id'],
             [
                 'name' => 'Ns. Rina Kartika',
+                'username' => 'perawat',
                 'password' => Hash::make('password'),
                 'role' => HospitalRbac::ROLE_PERAWAT,
                 'is_active' => true,
             ]
         );
 
-        User::updateOrCreate(
+        $farmasiUser = User::updateOrCreate(
             ['email' => 'farmasi@rsharapansehat.id'],
             [
                 'name' => 'Apt. Budi Santoso',
+                'username' => 'farmasi',
                 'password' => Hash::make('password'),
                 'role' => HospitalRbac::ROLE_FARMASI,
                 'is_active' => true,
             ]
         );
 
-        User::updateOrCreate(
+        $kasirUser = User::updateOrCreate(
             ['email' => 'kasir@rsharapansehat.id'],
             [
                 'name' => 'Kasir Utama',
+                'username' => 'kasir',
                 'password' => Hash::make('password'),
                 'role' => HospitalRbac::ROLE_KASIR,
                 'is_active' => true,
             ]
         );
+
+        $rbac = app(RbacSyncService::class);
+        $rbac->ensureDefaultsSeeded();
+        foreach ([$superAdminUser, $adminRsUser, $dokterUser, $perawatUser, $farmasiUser, $kasirUser] as $u) {
+            $rbac->syncUserDefaultRole($u);
+        }
+
+        // Contoh multi-role: Superadmin dapat simulasi Admin RS & Dokter; Admin RS juga pegang HRD
+        $roleIdsBySlug = Role::pluck('id', 'slug');
+        if (isset($roleIdsBySlug['superadmin'], $roleIdsBySlug['admin_rs'], $roleIdsBySlug['dokter'])) {
+            $superAdminUser->roles()->syncWithoutDetaching([
+                $roleIdsBySlug['admin_rs'] => ['is_primary' => false],
+                $roleIdsBySlug['dokter'] => ['is_primary' => false],
+            ]);
+        }
+        if (isset($roleIdsBySlug['admin_rs'], $roleIdsBySlug['hrd'])) {
+            $adminRsUser->roles()->syncWithoutDetaching([
+                $roleIdsBySlug['hrd'] => ['is_primary' => false],
+            ]);
+        }
 
         $admisi = Unit::firstOrCreate(
             ['code' => 'ADMISI'],

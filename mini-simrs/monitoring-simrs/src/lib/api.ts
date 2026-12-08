@@ -13,23 +13,49 @@ export interface Organization {
   installations_count?: number;
 }
 
+export interface AssignedRole {
+  id: number;
+  name: string;
+  slug: string;
+  is_primary: boolean;
+}
+
+export interface DynamicMenuItem {
+  id: number;
+  label: string;
+  menu_type?: 'category' | 'folder' | 'item';
+  subtitle?: string | null;
+  icon?: string | null;
+  tone?: string;
+  to: string;
+  parent_id?: number | null;
+  order_num: number;
+  component_key?: string | null;
+  children?: DynamicMenuItem[];
+}
+
 export interface AuthUser {
   id: number;
   name: string;
+  username?: string | null;
   email: string;
   role: string;
+  active_role_id?: number | null;
   role_label: string;
   organization_id: number | null;
   organization?: Organization | null;
   is_active: boolean;
   permissions: string[];
+  assigned_roles?: AssignedRole[];
 }
 
 export const authState = reactive<{
   user: AuthUser | null;
+  menus: DynamicMenuItem[];
   loaded: boolean;
 }>({
   user: null,
+  menus: [],
   loaded: false,
 });
 
@@ -94,15 +120,26 @@ export async function fetchMe(force = false): Promise<AuthUser | null> {
   }
 
   try {
-    const data = await apiFetch<{ user: AuthUser }>('/api/me');
+    const data = await apiFetch<{ user: AuthUser; menus?: DynamicMenuItem[] }>('/api/me');
     authState.user = data.user;
+    authState.menus = data.menus || [];
     authState.loaded = true;
     return data.user;
   } catch {
     authState.user = null;
+    authState.menus = [];
     authState.loaded = true;
     return null;
   }
+}
+
+export async function switchRole(roleId: number): Promise<void> {
+  const data = await apiFetch<{ user: AuthUser; menus?: DynamicMenuItem[] }>('/api/switch-role', {
+    method: 'POST',
+    body: JSON.stringify({ role_id: roleId }),
+  });
+  authState.user = data.user;
+  authState.menus = data.menus || [];
 }
 
 export function hasPermission(permission: string): boolean {
@@ -114,6 +151,7 @@ export async function logout(): Promise<void> {
     await apiFetch('/api/logout', { method: 'POST' });
   } finally {
     authState.user = null;
+    authState.menus = [];
     authState.loaded = false;
     cachedCsrfToken = null;
   }
