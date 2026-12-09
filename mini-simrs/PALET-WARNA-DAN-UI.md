@@ -30,8 +30,8 @@ Referensi utama:
 | Token | Hex | Penggunaan |
 | :--- | :--- | :--- |
 | `--bg-canvas` | `#EDF6FC` | Latar utama halaman (*airy ice-blue*, menjaga mata tidak cepat lelah) |
-| `--bg-surface` | `#FFFFFF` | Kartu utama, panel tabel, modal dialog, form |
-| `--bg-subtle` | `#F6FAFD` | Header tabel, baris *hover*, area sekunder, input terisi ringan |
+| `--bg-surface` | `#FAFDFF` | Kartu utama, panel tabel, modal dialog, form (putih lembut anti-silau) |
+| `--bg-subtle` | `#F2F8FC` | Header tabel, baris *hover*, area sekunder, latar *disabled* ringan |
 | `--border-soft` | `#DCE8F2` | Garis pemisah kartu, tabel, dan input |
 | `--border-focus` | `#5D91B4` | Garis fokus input aktif |
 | `--ink-primary` | `#18384F` | Judul, teks utama, angka KPI |

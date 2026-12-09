@@ -1,61 +1,83 @@
 <script setup lang="ts">
-import { computed, ref, type Component } from 'vue';
-import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router';
-import {
-  Activity,
-  Building2,
-  CreditCard,
-  FileSearch,
-  Folder,
-  KeyRound,
-  LayoutDashboard,
-  LayoutGrid,
-  LogOut,
-  ScrollText,
-  ShieldCheck,
-  ShoppingBag,
-  Users,
-} from 'lucide-vue-next';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { RouterView, useRoute, useRouter } from 'vue-router';
+import { ArrowLeftRight, Check, LogOut, ShieldCheck } from 'lucide-vue-next';
+import { AppHeader, SidebarNav, type HeaderNotification } from './components/ui';
 import { authState, logout, switchRole } from './lib/api';
 import { findFirstAllowedMenuPath, syncDynamicRoutes } from './router';
+
+declare const __APP_VERSION__: string;
+const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0';
 
 const route = useRoute();
 const router = useRouter();
 const switchingRole = ref(false);
+const roleMenuOpen = ref(false);
+const mobileMenuOpen = ref(false);
+const roleMenuRef = ref<HTMLElement | null>(null);
+const readNotifIds = ref<string[]>([]);
 
-const iconMap: Record<string, Component> = {
-  LayoutDashboard,
-  Building2,
-  ShoppingBag,
-  KeyRound,
-  Users,
-  ScrollText,
-  ShieldCheck,
-  Folder,
-  LayoutGrid,
-  Activity,
-  CreditCard,
-  FileSearch,
-};
-
-function resolveIcon(name?: string | null): Component {
-  return (name && iconMap[name]) || LayoutGrid;
-}
+watch(
+  () => route.path,
+  () => {
+    mobileMenuOpen.value = false;
+  },
+);
 
 const pageTitle = computed(() => (route.meta.title as string | undefined) || 'Operational watch');
-const todayLabel = new Date().toLocaleDateString('en-GB', {
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-}).toUpperCase();
+const activeMenuMeta = computed(() => {
+  for (const m of authState.menus) {
+    if (m.to === route.path) return { category: '', icon: m.icon || null };
+    if (m.children?.length) {
+      for (const c of m.children) {
+        if (c.to === route.path) return { category: m.label, icon: c.icon || null };
+        const leaf = c.children?.find((l) => l.to === route.path);
+        if (leaf) return { category: `${m.label} / ${c.label}`, icon: leaf.icon || null };
+      }
+    }
+  }
+  return { category: '', icon: null };
+});
+const initials = computed(() =>
+  (authState.user?.name || 'OP')
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join(''),
+);
 
-async function handleRoleChange(event: Event) {
-  const roleId = Number((event.target as HTMLSelectElement).value);
-  if (!roleId || roleId === authState.user?.active_role_id) return;
+const headerNotifications = computed<HeaderNotification[]>(() => {
+  if (!authState.user) return [];
+  const id = `role-${authState.user.role}`;
+  return [
+    {
+      id,
+      title: `Peran Aktif: ${authState.user.role_label}`,
+      message: 'Akses control plane & menu disesuaikan dengan peran aktif saat ini.',
+      time: 'Sesi ini',
+      tone: 'info',
+      read: readNotifIds.value.includes(id),
+    },
+  ];
+});
+
+function markAllRead() {
+  readNotifIds.value = headerNotifications.value.map((n) => n.id);
+}
+
+function handleNotificationClick(item: HeaderNotification) {
+  if (!readNotifIds.value.includes(item.id)) {
+    readNotifIds.value.push(item.id);
+  }
+}
+
+async function handleSelectRole(roleId: number) {
+  if (!roleId || roleId === authState.user?.active_role_id || switchingRole.value) return;
   switchingRole.value = true;
   try {
     await switchRole(roleId);
     syncDynamicRoutes(authState.menus);
+    roleMenuOpen.value = false;
     const currentAllowed = authState.menus.some(
       (m) => m.to === route.path || m.children?.some((c) => c.to === route.path),
     );
@@ -72,121 +94,95 @@ async function handleLogout() {
   await logout();
   await router.push('/login');
 }
+
+function handleDocumentClick(event: MouseEvent) {
+  if (!roleMenuOpen.value) return;
+  if (roleMenuRef.value && !roleMenuRef.value.contains(event.target as Node)) {
+    roleMenuOpen.value = false;
+  }
+}
+
+onMounted(() => document.addEventListener('mousedown', handleDocumentClick));
+onUnmounted(() => document.removeEventListener('mousedown', handleDocumentClick));
 </script>
 
 <template>
   <RouterView v-if="$route.path === '/login'" />
-  <div v-else class="monitor-shell">
+  <div v-else class="monitor-shell" :class="{ 'mobile-drawer-open': mobileMenuOpen }">
+    <div v-if="mobileMenuOpen" class="mobile-drawer-backdrop" @click="mobileMenuOpen = false" />
     <aside>
-      <div class="brand-row">
-        <div class="mark"><ShieldCheck :size="18" /></div>
-        <div>
-          <p class="label">MONITORING<br />SIMRS</p>
+      <div v-if="authState.user" class="aside-account">
+        <div class="aside-account-info">
+          <span class="avatar-badge">{{ initials }}</span>
+          <div class="aside-account-text">
+            <strong>{{ authState.user.name }}</strong>
+            <small>{{ authState.user.role_label }}</small>
+          </div>
         </div>
+        <button type="button" class="aside-logout-btn" title="Keluar dari Sesi" @click="handleLogout">
+          <LogOut :size="15" />
+        </button>
       </div>
 
-      <nav class="side-nav" aria-label="Menu Monitoring">
-        <template v-for="item in authState.menus" :key="item.id">
-          <div v-if="item.menu_type === 'category'" class="nav-category">
-            <p class="nav-category-label">{{ item.label }}</p>
-            <template v-for="sub in item.children || []" :key="sub.id">
-              <div v-if="sub.children && sub.children.length > 0" class="nav-group">
-                <div class="nav-group-title">
-                  <span class="nav-squircle" :data-tone="sub.tone || 'blue'">
-                    <component :is="resolveIcon(sub.icon)" :size="14" />
-                  </span>
-                  <span>{{ sub.label }}</span>
-                </div>
-                <div class="nav-group-children">
-                  <RouterLink
-                    v-for="leaf in sub.children"
-                    :key="leaf.id"
-                    :to="leaf.to"
-                    class="side-link side-link--child"
-                  >
-                    <span class="nav-squircle" :data-tone="leaf.tone || 'blue'">
-                      <component :is="resolveIcon(leaf.icon)" :size="14" />
-                    </span>
-                    <span>{{ leaf.label }}</span>
-                  </RouterLink>
-                </div>
-              </div>
-              <RouterLink v-else-if="sub.to && sub.to.startsWith('/')" :to="sub.to" class="side-link">
-                <span class="nav-squircle" :data-tone="sub.tone || 'blue'">
-                  <component :is="resolveIcon(sub.icon)" :size="15" />
-                </span>
-                <span>{{ sub.label }}</span>
-              </RouterLink>
-            </template>
-          </div>
+      <SidebarNav
+        :menus="authState.menus"
+        nav-class="side-nav"
+        link-class="side-link"
+        child-link-class="side-link--child"
+        aria-label="Menu Monitoring"
+      />
 
-          <div v-else-if="item.children && item.children.length > 0" class="nav-group">
-            <div class="nav-group-title">
-              <span class="nav-squircle" :data-tone="item.tone || 'blue'">
-                <component :is="resolveIcon(item.icon)" :size="14" />
-              </span>
-              <span>{{ item.label }}</span>
-            </div>
-            <div class="nav-group-children">
-              <RouterLink
-                v-for="child in item.children"
-                :key="child.id"
-                :to="child.to"
-                class="side-link side-link--child"
-              >
-                <span class="nav-squircle" :data-tone="child.tone || 'blue'">
-                  <component :is="resolveIcon(child.icon)" :size="14" />
-                </span>
-                <span>{{ child.label }}</span>
-              </RouterLink>
-            </div>
-          </div>
-
-          <RouterLink v-else-if="item.to && item.to.startsWith('/')" :to="item.to" class="side-link">
-            <span class="nav-squircle" :data-tone="item.tone || 'blue'">
-              <component :is="resolveIcon(item.icon)" :size="15" />
-            </span>
-            <span>{{ item.label }}</span>
-          </RouterLink>
-        </template>
-      </nav>
-
-      <div class="aside-bottom">
-        <div v-if="authState.user" class="user-card">
-          <strong>{{ authState.user.name }}</strong>
-          <small>{{ authState.user.role_label }}</small>
-          <small v-if="authState.user.organization">{{ authState.user.organization.name }}</small>
+      <div class="brand-row">
+        <div class="mark"><ShieldCheck :size="17" /></div>
+        <div class="brand-text">
+          <strong>Monitoring</strong>
+          <small>CONTROL PLANE · v{{ appVersion }}</small>
         </div>
-
-        <div v-if="authState.user?.assigned_roles && authState.user.assigned_roles.length > 1" class="role-switcher">
-          <label class="role-switcher-label" for="monitor-active-role">Ganti Peran Aktif</label>
-          <select
-            id="monitor-active-role"
-            class="role-switcher-select"
-            :value="authState.user.active_role_id"
+        <div
+          v-if="authState.user?.assigned_roles && authState.user.assigned_roles.length > 1"
+          ref="roleMenuRef"
+          class="role-menu"
+        >
+          <button
+            type="button"
+            class="sidebar-toggle-btn"
+            :aria-expanded="roleMenuOpen"
             :disabled="switchingRole"
-            @change="handleRoleChange"
+            title="Ganti Peran Aktif"
+            @click="roleMenuOpen = !roleMenuOpen"
           >
-            <option v-for="r in authState.user.assigned_roles" :key="r.id" :value="r.id">
-              {{ r.name }}
-            </option>
-          </select>
-        </div>
+            <ArrowLeftRight :size="15" />
+          </button>
 
-        <button class="logout-btn" type="button" @click="handleLogout">
-          <LogOut :size="14" /> Keluar
-        </button>
+          <div v-if="roleMenuOpen" class="role-popover role-popover--up" @keydown.esc="roleMenuOpen = false">
+            <p class="account-section-title">Ganti Peran Aktif</p>
+            <button
+              v-for="r in authState.user.assigned_roles"
+              :key="r.id"
+              type="button"
+              class="account-role-item"
+              :class="{ active: r.id === authState.user.active_role_id }"
+              :disabled="switchingRole"
+              @click="handleSelectRole(r.id)"
+            >
+              <span>{{ r.name }}</span>
+              <Check v-if="r.id === authState.user.active_role_id" :size="14" />
+            </button>
+          </div>
+        </div>
       </div>
     </aside>
 
     <main>
-      <header>
-        <div>
-          <small>SIMRS / CONTROL PLANE</small>
-          <h1>{{ pageTitle }}</h1>
-        </div>
-        <time>{{ todayLabel }} · RBAC ACTIVE</time>
-      </header>
+      <AppHeader
+        :category="activeMenuMeta.category"
+        :icon="activeMenuMeta.icon"
+        :title="pageTitle"
+        :notifications="headerNotifications"
+        @mark-all-read="markAllRead"
+        @click-notification="handleNotificationClick"
+        @toggle-mobile-menu="mobileMenuOpen = !mobileMenuOpen"
+      />
       <RouterView />
     </main>
   </div>
