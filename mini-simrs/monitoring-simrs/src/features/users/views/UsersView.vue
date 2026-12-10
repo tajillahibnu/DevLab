@@ -1,23 +1,18 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
-import { AppModal, HisSelect, HisTextField } from '@/components/ui';
+import { computed, onMounted, ref } from 'vue';
+import { Users } from 'lucide-vue-next';
+import { PageHeader } from '@/components/ui';
 import { apiFetch, hasPermission } from '@/lib/api';
+import { useHeaderCreateActions } from '@/lib/headerActions';
+import { useHeaderSearch } from '@/lib/headerSearch';
+import UserFormModal from '../components/UserFormModal.vue';
 
 const showUserModal = ref(false);
-
 const users = ref<any[]>([]);
 const organizations = ref<any[]>([]);
 const rolesMap = ref<Record<string, { label: string; scope: string; description: string; permissions: string[] }>>({});
 const error = ref('');
 const notice = ref('');
-
-const form = reactive({
-  name: '',
-  email: '',
-  password: '',
-  role: 'admin',
-  organization_id: '' as string | number,
-});
 
 async function loadAll() {
   error.value = '';
@@ -35,26 +30,9 @@ async function loadAll() {
   }
 }
 
-async function createUser() {
-  error.value = '';
-  notice.value = '';
-  try {
-    await apiFetch('/api/users', {
-      method: 'POST',
-      body: JSON.stringify({
-        ...form,
-        organization_id: form.role === 'client' && form.organization_id ? Number(form.organization_id) : null,
-      }),
-    });
-    form.name = '';
-    form.email = '';
-    form.password = '';
-    showUserModal.value = false;
-    notice.value = 'Pengguna baru berhasil ditambahkan.';
-    await loadAll();
-  } catch (err: any) {
-    error.value = err.message;
-  }
+async function handleSaved(message: string) {
+  notice.value = message;
+  await loadAll();
 }
 
 async function toggleActive(usr: any) {
@@ -70,25 +48,61 @@ async function toggleActive(usr: any) {
   }
 }
 
+const searchQuery = useHeaderSearch('Cari nama, email, peran, atau faskes...');
+
+const filteredUsers = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase();
+  if (!q) return users.value;
+  return users.value.filter((u) =>
+    [u.name, u.email, u.role, u.role_label, u.organization?.name || 'Internal Vendor']
+      .filter(Boolean)
+      .some((v) => String(v).toLowerCase().includes(q)),
+  );
+});
+
 onMounted(loadAll);
+
+useHeaderCreateActions(() =>
+  hasPermission('users.manage')
+    ? [
+        {
+          id: 'user',
+          label: 'Tambah Pengguna',
+          onClick: () => {
+            showUserModal.value = true;
+          },
+        },
+      ]
+    : [],
+);
 </script>
 
 <template>
-  <section class="panel-stack">
-    <p v-if="error" class="alert-error">{{ error }}</p>
-    <p v-if="notice" class="alert-success">{{ notice }}</p>
+  <section class="stack">
+    <PageHeader />
 
-    <section class="surface-card">
+    <div class="hero-banner">
+      <div>
+        <span class="hero-eyebrow">OTORISASI OPERATOR &amp; KLIEN FASKES</span>
+        <h2>Pengguna &amp; Matriks Peran RBAC</h2>
+        <p>Kelola akun operator internal maupun pengguna scope organisasi klien serta tinjau pemetaan izin pada setiap peran sistem.</p>
+      </div>
+    </div>
+
+    <p v-if="error" class="alert-err">{{ error }}</p>
+    <p v-if="notice" class="alert-ok">{{ notice }}</p>
+
+    <section class="card">
       <div class="card-head">
-        <h3>Daftar Pengguna ({{ users.length }})</h3>
-        <button v-if="hasPermission('users.manage')" type="button" class="btn-primary" @click="showUserModal = true">+ Tambah Pengguna</button>
+        <h3>Daftar Pengguna ({{ filteredUsers.length }})</h3>
+        <span class="pill-badge" data-tone="lavender"><Users :size="12" /> {{ filteredUsers.length }} AKUN</span>
       </div>
       <table class="data-table">
         <thead>
           <tr><th>Nama</th><th>Email</th><th>Peran</th><th>Scope Faskes</th><th>Status</th><th>Aksi</th></tr>
         </thead>
         <tbody>
-          <tr v-for="u in users" :key="u.id">
+          <tr v-for="u in filteredUsers" :key="u.id">
             <td>{{ u.name }}</td>
             <td>{{ u.email }}</td>
             <td><code>{{ u.role }}</code> ({{ u.role_label }})</td>
@@ -104,8 +118,8 @@ onMounted(loadAll);
       </table>
     </section>
 
-    <section class="surface-card">
-      <div class="card-head"><h3>Matriks 9 Peran RBAC</h3></div>
+    <section class="card">
+      <div class="card-head"><h3>Matriks Peran RBAC</h3></div>
       <table class="data-table">
         <thead>
           <tr><th>Peran</th><th>Scope</th><th>Deskripsi</th><th>Izin</th></tr>
@@ -123,29 +137,12 @@ onMounted(loadAll);
       </table>
     </section>
 
-    <AppModal :open="showUserModal" title="Tambah Pengguna & Peran RBAC" @close="showUserModal = false">
-      <form id="mon-user-form" class="form-card" @submit.prevent="createUser">
-        <HisTextField v-model.trim="form.name" label="Nama Pengguna" placeholder="Nama lengkap" required />
-        <HisTextField v-model.trim="form.email" type="email" label="Email" placeholder="nama@organisasi.id" required />
-        <HisTextField v-model="form.password" type="password" show-password-toggle :clearable="false" minlength="8" label="Kata Sandi (min 8 karakter)" required />
-        <HisSelect
-          v-model="form.role"
-          label="Peran (RBAC)"
-          :options="Object.entries(rolesMap).map(([key, info]) => ({ value: key, label: info.label, subtitle: info.scope }))"
-        />
-        <HisSelect
-          v-if="form.role === 'client'"
-          v-model="form.organization_id"
-          label="Organisasi RS/Klinik (Wajib untuk Client)"
-          placeholder="Pilih Faskes"
-          searchable
-          :options="organizations.map((org) => ({ value: org.id, label: org.name, subtitle: org.code }))"
-        />
-      </form>
-      <template #footer>
-        <button type="button" class="btn-outline-dark" @click="showUserModal = false">Batal</button>
-        <button type="submit" form="mon-user-form" class="btn-primary">Simpan Pengguna</button>
-      </template>
-    </AppModal>
+    <UserFormModal
+      :open="showUserModal"
+      :roles-map="rolesMap"
+      :organizations="organizations"
+      @close="showUserModal = false"
+      @saved="handleSaved"
+    />
   </section>
 </template>

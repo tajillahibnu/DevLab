@@ -3,9 +3,11 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { Activity, CheckCircle2, ClipboardList, FlaskConical, Plus, RefreshCw, Search } from 'lucide-vue-next';
 import { AppModal, HisGroupField, HisSelect, HisTextArea, HisTextField } from '@/components/ui';
 import { apiFetch, formatIdr, hasPermission } from '@/lib/api';
+import { useHeaderCreateActions } from '@/lib/headerActions';
+import { useHeaderSearch } from '@/lib/headerSearch';
 
 const activeTab = ref<'orders' | 'catalog'>('orders');
-const searchQuery = ref('');
+const searchQuery = useHeaderSearch('Cari layanan, tindakan, atau order penunjang...');
 
 const services = ref<any[]>([]);
 const orders = ref<any[]>([]);
@@ -15,6 +17,22 @@ const error = ref('');
 const notice = ref('');
 
 const showServiceModal = ref(false);
+
+useHeaderCreateActions(() =>
+  hasPermission('services.manage')
+    ? [
+        {
+          id: 'service',
+          label: 'Tambah Layanan / Tindakan',
+          subtitle: 'Tambahkan tarif layanan klinis atau penunjang',
+          icon: FlaskConical,
+          onClick: () => {
+            showServiceModal.value = true;
+          },
+        },
+      ]
+    : [],
+);
 const serviceGroupPopup = ref<'info' | 'tarif' | null>(null);
 const completingOrder = ref<any>(null);
 const resultNoteDraft = ref('Hasil dalam batas normal');

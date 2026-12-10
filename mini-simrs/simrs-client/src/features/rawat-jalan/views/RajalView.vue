@@ -3,9 +3,11 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { ClipboardCheck, HeartPulse, Plus, Printer, RefreshCw, Search, Stethoscope, UserPlus, Users } from 'lucide-vue-next';
 import { AppModal, HisCheckbox, HisGroupField, HisSelect, HisTextArea, HisTextField } from '@/components/ui';
 import { apiFetch, executePrint, formatIdr, hasPermission, refreshPrintStatus } from '@/lib/api';
+import { useHeaderCreateActions } from '@/lib/headerActions';
+import { useHeaderSearch } from '@/lib/headerSearch';
 
 const activeTab = ref<'encounters' | 'patients'>('encounters');
-const searchQuery = ref('');
+const searchQuery = useHeaderSearch('Cari kunjungan, pasien, atau no. RM...');
 
 const patients = ref<any[]>([]);
 const encounters = ref<any[]>([]);
@@ -20,6 +22,27 @@ const notice = ref('');
 
 const showPatientModal = ref(false);
 const showEncounterModal = ref(false);
+
+useHeaderCreateActions(() => [
+  {
+    id: 'encounter',
+    label: 'Daftarkan Kunjungan',
+    subtitle: 'Registrasi kunjungan rawat jalan baru',
+    icon: Stethoscope,
+    onClick: () => {
+      showEncounterModal.value = true;
+    },
+  },
+  {
+    id: 'patient',
+    label: 'Tambah Pasien Baru',
+    subtitle: 'Registrasi rekam medis pasien baru',
+    icon: UserPlus,
+    onClick: () => {
+      showPatientModal.value = true;
+    },
+  },
+]);
 const patientGroupPopup = ref<'identity' | 'profile' | null>(null);
 const assessGroupPopup = ref<'vitals' | 'biometry' | 'complaint' | null>(null);
 const rmeGroupPopup = ref<'soap' | 'order' | 'rx' | null>(null);

@@ -15,10 +15,12 @@ import {
 } from 'lucide-vue-next';
 import { AppModal, HisCheckbox, HisGroupField, HisSelect, HisTextField } from '@/components/ui';
 import { apiFetch, hasPermission } from '@/lib/api';
+import { useHeaderCreateActions } from '@/lib/headerActions';
+import { useHeaderSearch } from '@/lib/headerSearch';
 
 type TabKey = 'staff' | 'schedules' | 'facility' | 'attendance';
 const activeTab = ref<TabKey>('staff');
-const searchQuery = ref('');
+const searchQuery = useHeaderSearch('Cari staf, jadwal dokter, unit, atau absensi...');
 
 const units = ref<any[]>([]);
 const rooms = ref<any[]>([]);
@@ -39,6 +41,39 @@ const showScheduleModal = ref(false);
 const showChannelModal = ref(false);
 const showUnitModal = ref(false);
 const showAttendanceModal = ref(false);
+
+useHeaderCreateActions(() => {
+  if (!hasPermission('hris.manage')) return [];
+  return [
+    {
+      id: 'staff',
+      label: 'Tambah Staf / Nakes',
+      subtitle: 'Daftarkan dokter, perawat, atau staf baru',
+      icon: UserPlus,
+      onClick: () => {
+        showStaffModal.value = true;
+      },
+    },
+    {
+      id: 'schedule',
+      label: 'Tambah Jadwal Praktik',
+      subtitle: 'Atur jadwal dokter dan poliklinik',
+      icon: CalendarClock,
+      onClick: () => {
+        showScheduleModal.value = true;
+      },
+    },
+    {
+      id: 'unit',
+      label: 'Tambah Unit / Poli',
+      subtitle: 'Daftarkan unit pelayanan atau ruangan baru',
+      icon: Building2,
+      onClick: () => {
+        showUnitModal.value = true;
+      },
+    },
+  ];
+});
 const staffGroupPopup = ref<'identity' | 'credential' | 'login' | null>(null);
 const scheduleGroupPopup = ref<'doctor' | 'timing' | null>(null);
 

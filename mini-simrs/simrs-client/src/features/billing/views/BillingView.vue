@@ -3,9 +3,11 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { CreditCard, Plus, Printer, RefreshCw, Search, ShieldCheck, Wallet } from 'lucide-vue-next';
 import { AppModal, HisGroupField, HisSelect, HisTextField } from '@/components/ui';
 import { apiFetch, executePrint, formatIdr } from '@/lib/api';
+import { useHeaderCreateActions } from '@/lib/headerActions';
+import { useHeaderSearch } from '@/lib/headerSearch';
 
 const activeTab = ref<'invoices' | 'insurers'>('invoices');
-const searchQuery = ref('');
+const searchQuery = useHeaderSearch('Cari invoice, pasien, atau penjamin...');
 
 const encounters = ref<any[]>([]);
 const invoices = ref<any[]>([]);
@@ -16,6 +18,27 @@ const notice = ref('');
 
 const showGenModal = ref(false);
 const showInsurerModal = ref(false);
+
+useHeaderCreateActions(() => [
+  {
+    id: 'invoice',
+    label: 'Generate Tagihan',
+    subtitle: 'Buat tagihan kunjungan pasien',
+    icon: CreditCard,
+    onClick: () => {
+      showGenModal.value = true;
+    },
+  },
+  {
+    id: 'insurer',
+    label: 'Tambah Penjamin / Asuransi',
+    subtitle: 'Tambahkan master penjamin pembayaran',
+    icon: ShieldCheck,
+    onClick: () => {
+      showInsurerModal.value = true;
+    },
+  },
+]);
 const billingGroupPopup = ref<'encounter' | 'insurance' | 'fee' | null>(null);
 const payingInvoice = ref<any>(null);
 const payForm = reactive({ amount: 0, payment_method: 'cash', reference_no: '' });

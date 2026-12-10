@@ -1,21 +1,23 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
-import { ArrowLeftRight, BriefcaseMedical, Check, LogOut, PrinterCheck, ShieldAlert } from 'lucide-vue-next';
+import { LogOut, ShieldAlert } from 'lucide-vue-next';
 import PrintSlipModal from './components/PrintSlipModal.vue';
-import { AppHeader, SidebarNav, type HeaderNotification } from './components/ui';
+import { AppHeader, PageHeader, SidebarNav, type HeaderNotification } from './components/ui';
 import { clientState, logout, switchRole } from './lib/api';
 import { findFirstAllowedMenuPath, syncDynamicRoutes } from './router';
 
 declare const __APP_VERSION__: string;
 const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0';
+const SIDEBAR_STORAGE_KEY = 'simrs_client_sidebar_collapsed';
 
 const route = useRoute();
 const router = useRouter();
 const switchingRole = ref(false);
-const roleMenuOpen = ref(false);
 const mobileMenuOpen = ref(false);
-const roleMenuRef = ref<HTMLElement | null>(null);
+const sidebarCollapsed = ref(
+  typeof window !== 'undefined' && window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1',
+);
 const readNotifIds = ref<string[]>([]);
 
 watch(
@@ -25,20 +27,6 @@ watch(
   },
 );
 
-const pageTitle = computed(() => (route.meta.title as string | undefined) || 'SIMRS Client');
-const activeMenuMeta = computed(() => {
-  for (const m of clientState.menus) {
-    if (m.to === route.path) return { category: '', icon: m.icon || null };
-    if (m.children?.length) {
-      for (const c of m.children) {
-        if (c.to === route.path) return { category: m.label, icon: c.icon || null };
-        const leaf = c.children?.find((l) => l.to === route.path);
-        if (leaf) return { category: `${m.label} / ${c.label}`, icon: leaf.icon || null };
-      }
-    }
-  }
-  return { category: '', icon: null };
-});
 const initials = computed(() =>
   (clientState.user?.name || 'RS')
     .split(/\s+/)
@@ -46,6 +34,15 @@ const initials = computed(() =>
     .map((p) => p[0]?.toUpperCase() || '')
     .join(''),
 );
+
+const licenseSummary = computed(() => {
+  const elig = clientState.printEligibility;
+  if (!elig) return 'Lisensi ES256';
+  if (!elig.allowed) return 'Cetak Terkunci';
+  return elig.plan_type === 'balance'
+    ? `Aktif · Saldo ${elig.local_balance}`
+    : 'Aktif · Kontrak';
+});
 
 const headerNotifications = computed<HeaderNotification[]>(() => {
   const list: HeaderNotification[] = [];
@@ -94,13 +91,23 @@ function handleNotificationClick(item: HeaderNotification) {
   }
 }
 
+function handleToggleSidebar() {
+  if (typeof window !== 'undefined' && window.innerWidth <= 960) {
+    mobileMenuOpen.value = !mobileMenuOpen.value;
+    return;
+  }
+  sidebarCollapsed.value = !sidebarCollapsed.value;
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarCollapsed.value ? '1' : '0');
+  }
+}
+
 async function handleSelectRole(roleId: number) {
   if (!roleId || roleId === clientState.user?.active_role_id || switchingRole.value) return;
   switchingRole.value = true;
   try {
     await switchRole(roleId);
     syncDynamicRoutes(clientState.menus);
-    roleMenuOpen.value = false;
     const currentAllowed = clientState.menus.some(
       (m) => m.to === route.path || m.children?.some((c) => c.to === route.path),
     );
@@ -117,22 +124,37 @@ async function handleLogout() {
   await logout();
   await router.push('/login');
 }
-
-function handleDocumentClick(event: MouseEvent) {
-  if (!roleMenuOpen.value) return;
-  if (roleMenuRef.value && !roleMenuRef.value.contains(event.target as Node)) {
-    roleMenuOpen.value = false;
-  }
-}
-
-onMounted(() => document.addEventListener('mousedown', handleDocumentClick));
-onUnmounted(() => document.removeEventListener('mousedown', handleDocumentClick));
 </script>
 
 <template>
   <RouterView v-if="$route.path === '/login'" />
-  <div v-else class="shell" :class="{ 'mobile-drawer-open': mobileMenuOpen }">
+  <div
+    v-else
+    class="shell"
+    :class="{
+      'is-collapsed': sidebarCollapsed,
+      'mobile-drawer-open': mobileMenuOpen,
+    }"
+  >
     <div v-if="mobileMenuOpen" class="mobile-drawer-backdrop" @click="mobileMenuOpen = false" />
+
+    <AppHeader
+      app-name="SIMRS Client"
+      :app-version="appVersion"
+      :menus="clientState.menus"
+      :role-label="clientState.user?.role_label || ''"
+      :license-summary="licenseSummary"
+      :active-role-id="clientState.user?.active_role_id ?? null"
+      :assigned-roles="clientState.user?.assigned_roles || []"
+      :switching-role="switchingRole"
+      :sidebar-collapsed="sidebarCollapsed"
+      :notifications="headerNotifications"
+      @mark-all-read="markAllRead"
+      @click-notification="handleNotificationClick"
+      @toggle-sidebar="handleToggleSidebar"
+      @select-role="handleSelectRole"
+    />
+
     <aside>
       <div v-if="clientState.user" class="aside-account">
         <div class="aside-account-info">
@@ -142,79 +164,20 @@ onUnmounted(() => document.removeEventListener('mousedown', handleDocumentClick)
             <small>{{ clientState.user.role_label }}</small>
           </div>
         </div>
-        <button type="button" class="aside-logout-btn" title="Keluar dari Sesi" @click="handleLogout">
-          <LogOut :size="15" />
-        </button>
       </div>
 
-      <SidebarNav :menus="clientState.menus" />
+      <SidebarNav :menus="clientState.menus" :collapsed="sidebarCollapsed" aria-label="Menu SIMRS Client" />
 
       <div class="brand">
-        <span class="brand-mark"><BriefcaseMedical :size="17" /></span>
-        <div class="brand-text">
-          <strong>SIMRS Client</strong>
-          <small>KLINIK &amp; RS · v{{ appVersion }}</small>
-        </div>
-        <div
-          v-if="clientState.user?.assigned_roles && clientState.user.assigned_roles.length > 1"
-          ref="roleMenuRef"
-          class="role-menu"
-        >
-          <button
-            type="button"
-            class="sidebar-toggle-btn"
-            :aria-expanded="roleMenuOpen"
-            :disabled="switchingRole"
-            title="Ganti Peran Aktif"
-            @click="roleMenuOpen = !roleMenuOpen"
-          >
-            <ArrowLeftRight :size="15" />
-          </button>
-
-          <div v-if="roleMenuOpen" class="role-popover role-popover--up" @keydown.esc="roleMenuOpen = false">
-            <p class="account-section-title">Ganti Peran Aktif</p>
-            <button
-              v-for="r in clientState.user.assigned_roles"
-              :key="r.id"
-              type="button"
-              class="account-role-item"
-              :class="{ active: r.id === clientState.user.active_role_id }"
-              :disabled="switchingRole"
-              @click="handleSelectRole(r.id)"
-            >
-              <span>{{ r.name }}</span>
-              <Check v-if="r.id === clientState.user.active_role_id" :size="14" />
-            </button>
-          </div>
-        </div>
+        <button type="button" class="aside-logout-row" title="Keluar dari Sesi" @click="handleLogout">
+          <span class="nav-icon-bare"><LogOut :size="15" /></span>
+          <span class="brand-text">Keluar dari Sesi</span>
+        </button>
       </div>
     </aside>
 
     <main>
-      <AppHeader
-        :category="activeMenuMeta.category"
-        :icon="activeMenuMeta.icon"
-        :title="pageTitle"
-        :notifications="headerNotifications"
-        @mark-all-read="markAllRead"
-        @click-notification="handleNotificationClick"
-        @toggle-mobile-menu="mobileMenuOpen = !mobileMenuOpen"
-      >
-        <template #extra>
-          <div v-if="clientState.printEligibility">
-            <span class="pill-badge" :data-tone="clientState.printEligibility.allowed ? 'mint' : 'pink'">
-              <PrinterCheck :size="14" />
-              {{
-                clientState.printEligibility.allowed
-                  ? (clientState.printEligibility.plan_type === 'balance'
-                      ? `CETAK AKTIF · SALDO ${clientState.printEligibility.local_balance}`
-                      : 'CETAK AKTIF · KONTRAK')
-                  : 'CETAK TERKUNCI'
-              }}
-            </span>
-          </div>
-        </template>
-      </AppHeader>
+      <PageHeader />
 
       <div v-if="clientState.printEligibility && !clientState.printEligibility.allowed" class="print-lock-banner">
         <ShieldAlert :size="18" />

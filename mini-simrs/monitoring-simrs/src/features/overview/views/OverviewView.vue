@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import { Building2, CreditCard, KeyRound, Server } from 'lucide-vue-next';
+import { Building2, CreditCard, KeyRound, RefreshCw, Server } from 'lucide-vue-next';
+import { PageHeader } from '@/components/ui';
 import { apiFetch, formatDateTime } from '@/lib/api';
 
 const loading = ref(true);
@@ -35,8 +36,23 @@ onMounted(loadOverview);
 </script>
 
 <template>
-  <section class="panel-stack">
-    <p v-if="error" class="alert-error">{{ error }}</p>
+  <section class="stack">
+    <PageHeader />
+
+    <div class="hero-banner">
+      <div>
+        <span class="hero-eyebrow">CONTROL PLANE &amp; PEMANTAUAN LISENSI</span>
+        <h2>Ringkasan Operasional Sistem</h2>
+        <p>Pantau kesehatan instalasi SIMRS klien, antrean verifikasi order, penerbitan aktivasi bertanda tangan ES256, dan audit penyelesaian saldo.</p>
+      </div>
+      <div class="hero-actions">
+        <button type="button" class="btn-pastel" :disabled="loading" @click="loadOverview">
+          <RefreshCw :size="15" /> {{ loading ? 'Memuat...' : 'Segarkan Data' }}
+        </button>
+      </div>
+    </div>
+
+    <p v-if="error" class="alert-err">{{ error }}</p>
     <p v-else-if="loading" class="muted-note">Memuat ringkasan sistem...</p>
 
     <template v-else-if="data">
@@ -76,10 +92,10 @@ onMounted(loadOverview);
       </div>
 
       <div class="two-col">
-        <section class="surface-card">
+        <section class="card">
           <div class="card-head">
             <h3>Aktivasi Terbaru</h3>
-            <span class="pill">ES256 SIGNED</span>
+            <span class="pill-badge" data-tone="blue">ES256 SIGNED</span>
           </div>
           <p v-if="!data.recent_activations.length" class="muted-note">Belum ada aktivasi diterbitkan.</p>
           <table v-else class="data-table">
@@ -95,10 +111,10 @@ onMounted(loadOverview);
           </table>
         </section>
 
-        <section class="surface-card">
+        <section class="card">
           <div class="card-head">
             <h3>Riwayat Reset Saldo Sisa</h3>
-            <span class="pill">AUDIT FINANCE</span>
+            <span class="pill-badge" data-tone="lavender">AUDIT FINANCE</span>
           </div>
           <p v-if="!data.recent_balance_resets.length" class="muted-note">Belum ada catatan penghapusan saldo sisa.</p>
           <table v-else class="data-table">

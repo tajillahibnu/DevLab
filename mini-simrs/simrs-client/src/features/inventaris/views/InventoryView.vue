@@ -3,8 +3,10 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { AlertTriangle, Package, Plus, RefreshCw, Search, Settings2 } from 'lucide-vue-next';
 import { AppModal, HisCheckbox, HisGroupField, HisSelect, HisTextField } from '@/components/ui';
 import { apiFetch, formatIdr, hasPermission } from '@/lib/api';
+import { useHeaderCreateActions } from '@/lib/headerActions';
+import { useHeaderSearch } from '@/lib/headerSearch';
 
-const searchQuery = ref('');
+const searchQuery = useHeaderSearch('Cari barang, kode, atau mutasi stok...');
 const items = ref<any[]>([]);
 const movements = ref<any[]>([]);
 const error = ref('');
@@ -13,6 +15,31 @@ const notice = ref('');
 const showItemModal = ref(false);
 const showBatchModal = ref(false);
 const showPolicyModal = ref(false);
+
+useHeaderCreateActions(() =>
+  hasPermission('inventory.manage')
+    ? [
+        {
+          id: 'item',
+          label: 'Tambah Master Barang',
+          subtitle: 'Daftarkan obat atau alkes baru',
+          icon: Package,
+          onClick: () => {
+            showItemModal.value = true;
+          },
+        },
+        {
+          id: 'batch',
+          label: 'Tambah Stok / Batch',
+          subtitle: 'Catat penerimaan stok masuk baru',
+          icon: Plus,
+          onClick: () => {
+            showBatchModal.value = true;
+          },
+        },
+      ]
+    : [],
+);
 const itemGroupPopup = ref<'identity' | 'spec' | 'batch' | null>(null);
 
 const policyForm = reactive({

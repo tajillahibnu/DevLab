@@ -1,32 +1,21 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
-import { AppModal, HisGroupField, HisSelect, HisTextField } from '@/components/ui';
+import { computed, onMounted, ref } from 'vue';
+import { Building2, Server } from 'lucide-vue-next';
+import { PageHeader } from '@/components/ui';
 import { apiFetch, formatDateTime, hasPermission } from '@/lib/api';
+import { useHeaderCreateActions } from '@/lib/headerActions';
+import { useHeaderSearch } from '@/lib/headerSearch';
+import InstallationFormModal from '../components/InstallationFormModal.vue';
+import OrganizationFormModal from '../components/OrganizationFormModal.vue';
 
 const showOrgModal = ref(false);
 const showInstModal = ref(false);
-const instGroupPopup = ref<'org' | 'spec' | null>(null);
 
 const organizations = ref<any[]>([]);
 const installations = ref<any[]>([]);
 const error = ref('');
 const notice = ref('');
 const rotatedToken = ref<{ uid: string; token: string } | null>(null);
-
-const orgForm = reactive({
-  name: '',
-  facility_type: 'klinik' as 'klinik' | 'rs',
-  email: '',
-  phone: '',
-  address: '',
-});
-
-const instForm = reactive({
-  organization_id: '' as string | number,
-  name: '',
-  connectivity_mode: 'offline' as 'offline' | 'online',
-  hardware_notes: '',
-});
 
 const editingHardwareId = ref<number | null>(null);
 const hardwareDraft = ref('');
@@ -40,52 +29,20 @@ async function loadAll() {
     ]);
     organizations.value = orgRes.organizations;
     installations.value = instRes.installations;
-    if (!instForm.organization_id && organizations.value.length) {
-      instForm.organization_id = organizations.value[0].id;
-    }
   } catch (err: any) {
     error.value = err.message;
   }
 }
 
-async function createOrg() {
-  error.value = '';
-  notice.value = '';
-  try {
-    await apiFetch('/api/organizations', { method: 'POST', body: JSON.stringify(orgForm) });
-    orgForm.name = '';
-    orgForm.email = '';
-    orgForm.phone = '';
-    orgForm.address = '';
-    showOrgModal.value = false;
-    notice.value = 'Faskes berhasil ditambahkan.';
-    await loadAll();
-  } catch (err: any) {
-    error.value = err.message;
-  }
+async function handleOrgSaved(message: string) {
+  notice.value = message;
+  await loadAll();
 }
 
-async function createInst() {
-  error.value = '';
-  notice.value = '';
-  rotatedToken.value = null;
-  try {
-    const res = await apiFetch<{ installation: any; api_token: string | null }>('/api/installations', {
-      method: 'POST',
-      body: JSON.stringify({ ...instForm, organization_id: Number(instForm.organization_id) }),
-    });
-    instForm.name = '';
-    instForm.hardware_notes = '';
-    showInstModal.value = false;
-    instGroupPopup.value = null;
-    notice.value = 'Instalasi baru berhasil didaftarkan.';
-    if (res.api_token) {
-      rotatedToken.value = { uid: res.installation.installation_uid, token: res.api_token };
-    }
-    await loadAll();
-  } catch (err: any) {
-    error.value = err.message;
-  }
+async function handleInstSaved(payload: { message: string; rotatedToken: { uid: string; token: string } | null }) {
+  notice.value = payload.message;
+  rotatedToken.value = payload.rotatedToken;
+  await loadAll();
 }
 
 async function rotateToken(inst: any) {
@@ -122,26 +79,89 @@ async function saveHardwareNotes(inst: any) {
   }
 }
 
+const searchQuery = useHeaderSearch('Cari faskes, kode, atau instalasi...');
+
+const filteredOrganizations = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase();
+  if (!q) return organizations.value;
+  return organizations.value.filter((org) =>
+    [org.code, org.name, org.facility_type, org.email, org.phone]
+      .filter(Boolean)
+      .some((v) => String(v).toLowerCase().includes(q)),
+  );
+});
+
+const filteredInstallations = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase();
+  if (!q) return installations.value;
+  return installations.value.filter((inst) =>
+    [
+      inst.installation_uid,
+      inst.name,
+      inst.organization?.name,
+      inst.connectivity_mode,
+      inst.license_status,
+      inst.hardware_notes,
+    ]
+      .filter(Boolean)
+      .some((v) => String(v).toLowerCase().includes(q)),
+  );
+});
+
 onMounted(loadAll);
+
+useHeaderCreateActions(() => {
+  const actions = [];
+  if (hasPermission('organizations.manage')) {
+    actions.push({
+      id: 'org',
+      label: 'Tambah Faskes',
+      subtitle: 'Daftarkan klinik atau rumah sakit baru',
+      icon: Building2,
+      onClick: () => {
+        showOrgModal.value = true;
+      },
+    });
+  }
+  if (hasPermission('installations.manage')) {
+    actions.push({
+      id: 'inst',
+      label: 'Daftarkan Instalasi',
+      subtitle: 'Tambahkan node server SIMRS lokal',
+      icon: Server,
+      onClick: () => {
+        showInstModal.value = true;
+      },
+    });
+  }
+  return actions;
+});
 </script>
 
 <template>
-  <section class="panel-stack">
-    <p v-if="error" class="alert-error">{{ error }}</p>
-    <p v-if="notice" class="alert-success">{{ notice }}</p>
+  <section class="stack">
+    <PageHeader />
+
+    <div class="hero-banner">
+      <div>
+        <span class="hero-eyebrow">MANAJEMEN FASKES &amp; INSTALASI LOKAL</span>
+        <h2>Klinik, Rumah Sakit &amp; Server Klien</h2>
+        <p>Kelola direktori organisasi faskes, pendaftaran node server SIMRS offline/online, catatan kesiapan hardware, dan rotasi token API.</p>
+      </div>
+    </div>
+
+    <p v-if="error" class="alert-err">{{ error }}</p>
+    <p v-if="notice" class="alert-ok">{{ notice }}</p>
 
     <div v-if="rotatedToken" class="secret-banner">
       <strong>API Token Instalasi Online ({{ rotatedToken.uid }}) — Simpan sekarang, hanya tampil sekali:</strong>
       <code>{{ rotatedToken.token }}</code>
     </div>
 
-    <section class="surface-card">
+    <section class="card">
       <div class="card-head">
-        <h3>Daftar Faskes ({{ organizations.length }})</h3>
-        <div class="actions-cell">
-          <button v-if="hasPermission('organizations.manage')" type="button" class="btn-primary" @click="showOrgModal = true">+ Tambah Faskes</button>
-          <button v-if="hasPermission('installations.manage')" type="button" class="btn-outline-dark" @click="showInstModal = true">+ Daftarkan Instalasi</button>
-        </div>
+        <h3>Daftar Faskes ({{ filteredOrganizations.length }})</h3>
+        <span class="pill-badge" data-tone="mint"><Building2 :size="12" /> {{ filteredOrganizations.length }} ORGANISASI</span>
       </div>
       <table class="data-table">
         <thead>
@@ -154,7 +174,7 @@ onMounted(loadAll);
           </tr>
         </thead>
         <tbody>
-          <tr v-for="org in organizations" :key="org.id">
+          <tr v-for="org in filteredOrganizations" :key="org.id">
             <td><code>{{ org.code }}</code></td>
             <td>{{ org.name }}</td>
             <td>{{ org.facility_type.toUpperCase() }}</td>
@@ -165,14 +185,15 @@ onMounted(loadAll);
       </table>
     </section>
 
-    <section class="surface-card">
+    <section class="card">
       <div class="card-head">
-        <h3>Instalasi SIMRS Client ({{ installations.length }})</h3>
+        <h3>Instalasi SIMRS Client ({{ filteredInstallations.length }})</h3>
+        <span class="pill-badge" data-tone="blue"><Server :size="12" /> {{ filteredInstallations.length }} SERVER</span>
       </div>
       <table class="data-table">
         <thead>
           <tr>
-            <th>UID & Nama</th>
+            <th>UID &amp; Nama</th>
             <th>Faskes</th>
             <th>Mode</th>
             <th>Lisensi / Saldo</th>
@@ -181,7 +202,7 @@ onMounted(loadAll);
           </tr>
         </thead>
         <tbody>
-          <tr v-for="inst in installations" :key="inst.id">
+          <tr v-for="inst in filteredInstallations" :key="inst.id">
             <td>
               <code>{{ inst.installation_uid }}</code>
               <div class="sub-text">{{ inst.name }}</div>
@@ -189,12 +210,12 @@ onMounted(loadAll);
             <td>{{ inst.organization?.name }}</td>
             <td>
               <span class="status-badge" :data-status="inst.connectivity_mode">{{ inst.connectivity_mode }}</span>
-              <div class="sub-text" v-if="inst.last_seen_at">Last seen: {{ formatDateTime(inst.last_seen_at) }}</div>
+              <div v-if="inst.last_seen_at" class="sub-text">Last seen: {{ formatDateTime(inst.last_seen_at) }}</div>
             </td>
             <td>
               <span class="status-badge" :data-status="inst.license_status">{{ inst.license_status }}</span>
-              <div class="sub-text" v-if="inst.active_plan_type === 'balance'">Saldo: {{ inst.current_balance }} kunjungan</div>
-              <div class="sub-text" v-else-if="inst.expires_at">Berlaku s/d {{ formatDateTime(inst.expires_at) }}</div>
+              <div v-if="inst.active_plan_type === 'balance'" class="sub-text">Saldo: {{ inst.current_balance }} kunjungan</div>
+              <div v-else-if="inst.expires_at" class="sub-text">Berlaku s/d {{ formatDateTime(inst.expires_at) }}</div>
             </td>
             <td>
               <div v-if="editingHardwareId === inst.id" class="inline-edit">
@@ -221,86 +242,12 @@ onMounted(loadAll);
       </table>
     </section>
 
-    <AppModal :open="showOrgModal" title="Tambah Klinik / Rumah Sakit" @close="showOrgModal = false">
-      <form id="mon-org-form" class="form-card" @submit.prevent="createOrg">
-        <HisTextField v-model.trim="orgForm.name" label="Nama Faskes" placeholder="RSUD / Klinik Pratama" required />
-        <HisSelect
-          v-model="orgForm.facility_type"
-          label="Tipe Faskes"
-          :options="[
-            { value: 'klinik', label: 'Klinik' },
-            { value: 'rs', label: 'Rumah Sakit' },
-          ]"
-        />
-        <HisTextField v-model.trim="orgForm.email" type="email" label="Email" placeholder="it@faskes.id" />
-        <HisTextField v-model.trim="orgForm.phone" type="tel" label="Telepon" placeholder="021-..." />
-        <HisTextField v-model.trim="orgForm.address" label="Alamat Lengkap" placeholder="Jalan, Kota, Provinsi" />
-      </form>
-      <template #footer>
-        <button type="button" class="btn-outline-dark" @click="showOrgModal = false">Batal</button>
-        <button type="submit" form="mon-org-form" class="btn-primary">Simpan Faskes</button>
-      </template>
-    </AppModal>
-
-    <AppModal :open="showInstModal" title="Daftarkan Instalasi Server Klien" @close="showInstModal = false; instGroupPopup = null">
-      <div class="form-card">
-        <HisGroupField
-          title="1. Klinik / RS & Nama Server"
-          :has-data="Boolean(instForm.organization_id || instForm.name)"
-          badge="Wajib"
-          :items="[
-            { label: 'Faskes', value: organizations.find((o) => o.id === instForm.organization_id)?.name || '-' },
-            { label: 'Nama Server / Unit', value: instForm.name || '-' },
-          ]"
-          @open="instGroupPopup = 'org'"
-        />
-        <HisGroupField
-          title="2. Konektivitas & Spesifikasi Hardware"
-          :has-data="Boolean(instForm.connectivity_mode || instForm.hardware_notes)"
-          :items="[
-            { label: 'Mode Konektivitas', value: instForm.connectivity_mode.toUpperCase() },
-            { label: 'Catatan Hardware', value: instForm.hardware_notes || '-' },
-          ]"
-          @open="instGroupPopup = 'spec'"
-        />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-outline-dark" @click="showInstModal = false; instGroupPopup = null">Batal</button>
-        <button type="button" class="btn-primary" @click="createInst">Daftarkan Instalasi</button>
-      </template>
-    </AppModal>
-
-    <AppModal
-      :open="Boolean(instGroupPopup)"
-      nested
-      show-back
-      :title="instGroupPopup === 'org' ? 'Klinik / RS & Nama Server' : 'Konektivitas & Hardware'"
-      @back="instGroupPopup = null"
-      @close="instGroupPopup = null"
-    >
-      <div v-if="instGroupPopup === 'org'" class="form-card">
-        <HisSelect
-          v-model="instForm.organization_id"
-          label="Klinik / RS"
-          searchable
-          :options="organizations.map((org) => ({ value: org.id, label: `${org.name} (${org.code})` }))"
-        />
-        <HisTextField v-model.trim="instForm.name" label="Nama Server / Unit" placeholder="Server Utama LAN" required />
-      </div>
-      <div v-else-if="instGroupPopup === 'spec'" class="form-card">
-        <HisSelect
-          v-model="instForm.connectivity_mode"
-          label="Mode Konektivitas"
-          :options="[
-            { value: 'offline', label: 'Offline LAN', subtitle: 'Hanya kontrak masa berlaku' },
-            { value: 'online', label: 'Online Internet', subtitle: 'Saldo kunjungan & kontrak' },
-          ]"
-        />
-        <HisTextField v-model.trim="instForm.hardware_notes" label="Catatan Hardware" placeholder="Spec server, kiosk, printer" />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-primary" @click="instGroupPopup = null">Simpan Bagian</button>
-      </template>
-    </AppModal>
+    <OrganizationFormModal :open="showOrgModal" @close="showOrgModal = false" @saved="handleOrgSaved" />
+    <InstallationFormModal
+      :open="showInstModal"
+      :organizations="organizations"
+      @close="showInstModal = false"
+      @saved="handleInstSaved"
+    />
   </section>
 </template>

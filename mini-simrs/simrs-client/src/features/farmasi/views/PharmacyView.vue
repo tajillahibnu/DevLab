@@ -3,8 +3,9 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { CheckCircle2, ClipboardCheck, Pill, Printer, RefreshCw, Search } from 'lucide-vue-next';
 import { AppModal, HisCheckbox, HisTextField } from '@/components/ui';
 import { apiFetch, executePrint, formatIdr, hasPermission } from '@/lib/api';
+import { useHeaderSearch } from '@/lib/headerSearch';
 
-const searchQuery = ref('');
+const searchQuery = useHeaderSearch('Cari resep, pasien, atau nomor RM...');
 const prescriptions = ref<any[]>([]);
 const policy = ref<any>(null);
 const verifyingRx = ref<any>(null);

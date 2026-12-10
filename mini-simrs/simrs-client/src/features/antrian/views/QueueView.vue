@@ -3,9 +3,11 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { CalendarCheck, CalendarClock, Plus, Printer, RefreshCw, Search, Ticket, Users } from 'lucide-vue-next';
 import { AppModal, HisSelect, HisTextField } from '@/components/ui';
 import { apiFetch, executePrint } from '@/lib/api';
+import { useHeaderCreateActions } from '@/lib/headerActions';
+import { useHeaderSearch } from '@/lib/headerSearch';
 
 const activeTab = ref<'queues' | 'reservations'>('queues');
-const searchQuery = ref('');
+const searchQuery = useHeaderSearch('Cari antrean, pasien, atau reservasi...');
 
 const queues = ref<any[]>([]);
 const channels = ref<any[]>([]);
@@ -17,6 +19,27 @@ const notice = ref('');
 
 const showQueueModal = ref(false);
 const showReservationModal = ref(false);
+
+useHeaderCreateActions(() => [
+  {
+    id: 'queue',
+    label: 'Ambil Nomor Antrean',
+    subtitle: 'Daftarkan tiket antrean kunjungan hari ini',
+    icon: Ticket,
+    onClick: () => {
+      showQueueModal.value = true;
+    },
+  },
+  {
+    id: 'reservation',
+    label: 'Buat Reservasi',
+    subtitle: 'Jadwalkan reservasi kunjungan dokter',
+    icon: CalendarCheck,
+    onClick: () => {
+      showReservationModal.value = true;
+    },
+  },
+]);
 
 const queueForm = reactive({
   queue_channel_id: '' as string | number,
