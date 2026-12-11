@@ -1,2 +1,2 @@
-export { default as HisTextField } from './HisTextField.vue';
-export { default as HisTextArea } from './HisTextArea.vue';
+export { default as AppTextField } from './AppTextField.vue';
+export { default as AppTextArea } from './AppTextArea.vue';

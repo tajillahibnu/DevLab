@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue';
-import { AppFormModal, HisSelect, HisTextField } from '@/components/ui';
+import { AppFormModal, AppSelect, AppTextField } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 
 const props = defineProps<{
@@ -67,9 +67,9 @@ async function submit() {
     @close="emit('close')"
     @submit="submit"
   >
-    <HisTextField v-model.trim="form.name" label="Nama Pengguna *" placeholder="Nama lengkap" required />
-    <HisTextField v-model.trim="form.email" type="email" label="Email *" placeholder="nama@organisasi.id" required />
-    <HisTextField
+    <AppTextField v-model.trim="form.name" label="Nama Pengguna *" placeholder="Nama lengkap" required />
+    <AppTextField v-model.trim="form.email" type="email" label="Email *" placeholder="nama@organisasi.id" required />
+    <AppTextField
       v-model="form.password"
       type="password"
       show-password-toggle
@@ -78,12 +78,12 @@ async function submit() {
       label="Kata Sandi (min 8 karakter) *"
       required
     />
-    <HisSelect
+    <AppSelect
       v-model="form.role"
       label="Peran (RBAC)"
       :options="Object.entries(rolesMap).map(([key, info]) => ({ value: key, label: info.label, subtitle: info.scope }))"
     />
-    <HisSelect
+    <AppSelect
       v-if="form.role === 'client'"
       v-model="form.organization_id"
       label="Organisasi RS/Klinik (Wajib untuk Client)"

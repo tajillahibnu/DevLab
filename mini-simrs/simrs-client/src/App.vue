@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
-import { LogOut, ShieldAlert } from 'lucide-vue-next';
+import { LogOut } from 'lucide-vue-next';
 import PrintSlipModal from './components/PrintSlipModal.vue';
 import { AppHeader, PageHeader, SidebarNav, type HeaderNotification } from './components/ui';
 import { clientState, logout, switchRole } from './lib/api';
@@ -148,11 +148,14 @@ async function handleLogout() {
       :assigned-roles="clientState.user?.assigned_roles || []"
       :switching-role="switchingRole"
       :sidebar-collapsed="sidebarCollapsed"
+      :print-locked="Boolean(clientState.printEligibility && !clientState.printEligibility.allowed)"
+      :print-lock-reason="clientState.printEligibility?.reason || ''"
       :notifications="headerNotifications"
       @mark-all-read="markAllRead"
       @click-notification="handleNotificationClick"
       @toggle-sidebar="handleToggleSidebar"
       @select-role="handleSelectRole"
+      @open-license="router.push('/lisensi')"
     />
 
     <aside>
@@ -178,11 +181,6 @@ async function handleLogout() {
 
     <main>
       <PageHeader />
-
-      <div v-if="clientState.printEligibility && !clientState.printEligibility.allowed" class="print-lock-banner">
-        <ShieldAlert :size="18" />
-        <div><strong>Print Lock Aktif:</strong> {{ clientState.printEligibility.reason }}</div>
-      </div>
 
       <RouterView />
 

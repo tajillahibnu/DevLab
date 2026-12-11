@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowRight, Lock, Mail, ShieldCheck } from 'lucide-vue-next';
-import { HisButton, HisTextField } from '@/components/ui';
+import { AppButton, AppTextField } from '@/components/ui';
 import { apiFetch, authState, type AuthUser, type DynamicMenuItem } from '@/lib/api';
 import { findFirstAllowedMenuPath, syncDynamicRoutes } from '@/router';
 
@@ -87,7 +87,7 @@ async function submitLogin() {
         <h3>Masuk Monitoring SIMRS</h3>
         <p class="lead">Gunakan akun operator atau admin organisasi sesuai peran Anda.</p>
 
-        <HisTextField
+        <AppTextField
           v-model.trim="identity"
           type="text"
           label="Email atau Username"
@@ -96,9 +96,9 @@ async function submitLogin() {
           required
         >
           <template #prepend-inner><Mail :size="15" /></template>
-        </HisTextField>
+        </AppTextField>
 
-        <HisTextField
+        <AppTextField
           v-model="password"
           type="password"
           label="Kata Sandi"
@@ -109,13 +109,13 @@ async function submitLogin() {
           required
         >
           <template #prepend-inner><Lock :size="15" /></template>
-        </HisTextField>
+        </AppTextField>
 
         <p v-if="error" class="alert-err" role="alert">{{ error }}</p>
-        <HisButton type="submit" variant="primary" block :loading="loading">
+        <AppButton type="submit" variant="primary" block :loading="loading">
           <span>{{ loading ? 'Memeriksa akses...' : 'Masuk ke Ruang Monitoring' }}</span>
           <ArrowRight :size="15" />
-        </HisButton>
+        </AppButton>
 
         <div class="demo-panel">
           <div class="demo-panel-head">

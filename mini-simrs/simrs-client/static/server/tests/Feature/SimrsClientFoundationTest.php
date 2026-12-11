@@ -698,7 +698,7 @@ class SimrsClientFoundationTest extends TestCase
 
     public function test_dynamic_menus_multi_role_switch_and_superadmin_management_boundary(): void
     {
-        app(\Modules\Management\Services\RbacSyncService::class)->ensureDefaultsSeeded();
+        app(\Modules\Template\Services\RbacSyncService::class)->ensureDefaultsSeeded();
 
         $superadmin = User::factory()->create([
             'username' => 'dev.root',
@@ -719,9 +719,9 @@ class SimrsClientFoundationTest extends TestCase
             'is_active' => true,
         ]);
 
-        $dokterRole = \Modules\Management\Models\Role::where('slug', HospitalRbac::ROLE_DOKTER)->firstOrFail();
-        $kasirRole = \Modules\Management\Models\Role::where('slug', HospitalRbac::ROLE_KASIR)->firstOrFail();
-        $superRole = \Modules\Management\Models\Role::where('slug', HospitalRbac::ROLE_SUPER_ADMIN)->firstOrFail();
+        $dokterRole = \Modules\Template\Models\Role::where('slug', HospitalRbac::ROLE_DOKTER)->firstOrFail();
+        $kasirRole = \Modules\Template\Models\Role::where('slug', HospitalRbac::ROLE_KASIR)->firstOrFail();
+        $superRole = \Modules\Template\Models\Role::where('slug', HospitalRbac::ROLE_SUPER_ADMIN)->firstOrFail();
 
         // Admin RS cannot access developer menu/role management
         $this->actingAs($adminRs);

@@ -1,1 +1,1 @@
-export { default as HisButton } from './HisButton.vue';
+export { default as AppButton } from './AppButton.vue';

@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowRight, Lock, Mail, Stethoscope } from 'lucide-vue-next';
-import { HisButton, HisTextField } from '@/components/ui';
+import { AppButton, AppTextField } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 
 const router = useRouter();
@@ -77,7 +77,7 @@ async function submitLogin() {
         <h3>Masuk Staf RS</h3>
         <p class="lead">Gunakan akun staf sesuai peran operasional Anda.</p>
 
-        <HisTextField
+        <AppTextField
           v-model.trim="identity"
           type="text"
           label="Email atau Username"
@@ -86,9 +86,9 @@ async function submitLogin() {
           required
         >
           <template #prepend-inner><Mail :size="15" /></template>
-        </HisTextField>
+        </AppTextField>
 
-        <HisTextField
+        <AppTextField
           v-model="password"
           type="password"
           label="Kata Sandi"
@@ -99,13 +99,13 @@ async function submitLogin() {
           required
         >
           <template #prepend-inner><Lock :size="15" /></template>
-        </HisTextField>
+        </AppTextField>
 
         <p v-if="error" class="alert-err">{{ error }}</p>
-        <HisButton type="submit" variant="primary" block :loading="loading">
+        <AppButton type="submit" variant="primary" block :loading="loading">
           <span>{{ loading ? 'Memeriksa akses...' : 'Masuk ke Ruang Klinis' }}</span>
           <ArrowRight :size="15" />
-        </HisButton>
+        </AppButton>
 
         <div class="demo-panel">
           <div class="demo-panel-head">

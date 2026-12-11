@@ -1,8 +1,8 @@
 <?php
 
 use Modules\License\Controllers\ActivationController;
-use Modules\Management\Controllers\MenuController;
-use Modules\Management\Controllers\RoleController;
+use Modules\Template\Controllers\MenuController;
+use Modules\Template\Controllers\RoleController;
 use Modules\Auth\Controllers\AuthController;
 use Modules\Client\Controllers\ClientGatewayController;
 use Modules\Dashboard\Controllers\DashboardController;

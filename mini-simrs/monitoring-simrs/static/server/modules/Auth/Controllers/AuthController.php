@@ -6,8 +6,8 @@ use App\Http\Controllers\Controller;
 
 use App\Models\User;
 use Modules\Audit\Services\AuditService;
-use Modules\Management\Models\Role;
-use Modules\Management\Services\RbacSyncService;
+use Modules\Template\Models\Role;
+use Modules\Template\Services\RbacSyncService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;

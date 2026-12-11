@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { Bell, CheckCheck, CircleHelp, PanelLeft, Search, X } from 'lucide-vue-next';
+import { Bell, CheckCheck, CircleHelp, Lock, PanelLeft, Search, X } from 'lucide-vue-next';
 import type { AssignedRole, DynamicMenuItem } from '@/lib/api';
 import { activeHeaderCreateActions } from '@/lib/headerActions';
 import { activeHeaderSearch } from '@/lib/headerSearch';
@@ -29,6 +29,8 @@ const props = withDefaults(
     assignedRoles?: AssignedRole[];
     switchingRole?: boolean;
     sidebarCollapsed?: boolean;
+    printLocked?: boolean;
+    printLockReason?: string;
     notifications?: HeaderNotification[];
   }>(),
   {
@@ -41,6 +43,8 @@ const props = withDefaults(
     assignedRoles: () => [],
     switchingRole: false,
     sidebarCollapsed: false,
+    printLocked: false,
+    printLockReason: '',
     notifications: () => [],
   },
 );
@@ -50,6 +54,7 @@ const emit = defineEmits<{
   clickNotification: [item: HeaderNotification];
   toggleSidebar: [];
   selectRole: [roleId: number];
+  openLicense: [];
 }>();
 
 const route = useRoute();
@@ -236,6 +241,18 @@ onUnmounted(() => {
         <span class="topbar-role-dot" aria-hidden="true" />
         <span class="topbar-role-text">{{ roleLabel }}</span>
       </span>
+
+      <button
+        v-if="printLocked"
+        type="button"
+        class="notion-icon-btn"
+        style="color:#be123c;background:#fff1f2;border-color:#fecdd3"
+        :aria-label="`Print Lock Aktif: ${printLockReason}`"
+        :title="`Print Lock Aktif: ${printLockReason}`"
+        @click="emit('openLicense')"
+      >
+        <Lock :size="16" />
+      </button>
 
       <div ref="notifMenuRef" class="notif-menu">
         <button

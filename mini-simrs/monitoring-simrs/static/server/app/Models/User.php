@@ -12,8 +12,8 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Modules\Auth\Support\Rbac;
 use Modules\Client\Models\Organization;
-use Modules\Management\Models\Role;
-use Modules\Management\Services\RbacSyncService;
+use Modules\Template\Models\Role;
+use Modules\Template\Services\RbacSyncService;
 
 #[Fillable(['name', 'username', 'email', 'password', 'role', 'active_role_id', 'organization_id', 'is_active'])]
 #[Hidden(['password', 'remember_token'])]

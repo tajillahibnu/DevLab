@@ -1,47 +1,18 @@
-<laravel-boost-guidelines>
-# Laravel Application
+# Monitoring SIMRS — AI Knowledge Index (Daftar Pustaka)
 
-This repository contains a Laravel application. Complete the following setup before working on the user's request.
+> **Instruksi untuk AI Agent**: File ini adalah **indeks klasifikasi**. Jangan menumpuk detail teknis di sini. Baca dokumen pada folder `docs/ai/` sesuai klasifikasi tugas yang sedang dikerjakan, dan **selalu perbarui dokumen klasifikasi terkait** (serta indeks ini jika ada file baru) setiap kali terjadi perubahan arsitektur, modul, atau standar UI.
 
-## Prerequisites
+## Batasan Workspace
+- **`monitoring-simrs`**: `D:\kantor\development\ID-Grow\DevLab\mini-simrs\monitoring-simrs` (Control Plane / Vendor Portal)
+- **`simrs-client`**: `D:\kantor\development\ID-Grow\DevLab\mini-simrs\simrs-client` (Aplikasi Operasional RS/Klinik)
+- **Stack**: Vue 3 + Vite + TypeScript (`src/`) & Laravel + SQLite/MySQL (`static/server/`).
 
-Verify that PHP and Composer are available:
+## Klasifikasi Pustaka Pengetahuan
 
-```sh
-php -v
-composer -V
-```
-
-If either command is unavailable, detect the user's operating system and install the prerequisites with the appropriate command:
-
-macOS:
-
-```sh
-/bin/bash -c "$(curl -fsSL https://php.new/install/mac/8.5)"
-```
-
-Windows PowerShell:
-
-```powershell
-Set-ExecutionPolicy Bypass -Scope Process -Force; [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iex ((New-Object System.Net.WebClient).DownloadString('https://php.new/install/windows/8.5'))
-```
-
-Linux:
-
-```sh
-/bin/bash -c "$(curl -fsSL https://php.new/install/linux/8.5)"
-```
-
-After installation, ask the user to restart their terminal. If the agent needs the restarted shell to continue, ask the user to reopen their terminal and rerun their original prompt.
-
-## Agent Setup
-
-Install Laravel Boost from the application root before making application changes:
-
-```sh
-composer require laravel/boost --dev
-php artisan boost:install
-```
-
-Boost replaces these bootstrap instructions with guidelines tailored to the application. After installation, read `AGENTS.md` again and continue with the user's original request using the generated guidelines.
-</laravel-boost-guidelines>
+| Klasifikasi | Fokus Pembahasan | Dokumen |
+| :--- | :--- | :--- |
+| **0. Struktur Direktori** | Peta folder lengkap frontend (`src/`), backend (`static/server/modules/`), migration, dan seeder. | [docs/ai/00-directory-structure.md](docs/ai/00-directory-structure.md) |
+| **1. Arsitektur Inti (`Template`)** | Konsep `Template` vs `Independent Modules`, struktur migration & seeder `Template`, aturan tanpa hard-FK lintas-modul, dan `ModuleRegistry`. | [docs/ai/01-architecture-template.md](docs/ai/01-architecture-template.md) |
+| **2. Modul Bisnis & Fitur Backend** | Daftar modul (`Dashboard`, `Client`, `Billing`, `License`, `Auth`, `Audit`), manifest `Menu/module.php`, dan panduan menambah menu/modul baru. | [docs/ai/02-backend-modules.md](docs/ai/02-backend-modules.md) |
+| **3. Frontend & Sistem Desain UI** | Aturan `AppHeader` (`useHeaderSearch`, `useHeaderCreateActions`), class CSS resmi `src/style.css`, pola tree menu, dan `componentRegistry.ts`. | [docs/ai/03-frontend-design-system.md](docs/ai/03-frontend-design-system.md) |
+| **4. Verifikasi & Alur Kerja** | Perintah verifikasi backend (`migrate:fresh --seed`, `php artisan test`), frontend (`npm run build`), dan checklist konsistensi antar sesi. | [docs/ai/04-testing-and-workflow.md](docs/ai/04-testing-and-workflow.md) |

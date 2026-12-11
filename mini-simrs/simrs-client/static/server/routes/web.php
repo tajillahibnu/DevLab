@@ -9,8 +9,8 @@ use Modules\Hris\Controllers\HrisController;
 use Modules\Inventory\Controllers\InventoryController;
 use Modules\License\Controllers\LicenseController;
 use Modules\License\Controllers\PrintController;
-use Modules\Management\Controllers\MenuController;
-use Modules\Management\Controllers\RoleController;
+use Modules\Template\Controllers\MenuController;
+use Modules\Template\Controllers\RoleController;
 use Modules\Pharmacy\Controllers\PharmacyController;
 use Modules\Queue\Controllers\QueueController;
 
@@ -119,7 +119,9 @@ Route::prefix('api')->group(function () {
         Route::post('/hris/rooms', [HrisController::class, 'storeRoom'])->middleware('permission:hris.manage');
         Route::post('/hris/queue-channels', [HrisController::class, 'storeQueueChannel'])->middleware('permission:hris.manage');
         Route::post('/hris/staff', [HrisController::class, 'storeStaff'])->middleware('permission:hris.manage');
+        Route::post('/hris/staff/bulk-delete', [HrisController::class, 'bulkDestroyStaff'])->middleware('permission:hris.manage');
         Route::patch('/hris/staff/{staff}', [HrisController::class, 'updateStaff'])->middleware('permission:hris.manage');
+        Route::delete('/hris/staff/{staff}', [HrisController::class, 'destroyStaff'])->middleware('permission:hris.manage');
         Route::post('/hris/shifts', [HrisController::class, 'storeShift'])->middleware('permission:hris.manage');
         Route::post('/hris/schedules', [HrisController::class, 'storeSchedule'])->middleware('permission:hris.manage');
         Route::delete('/hris/schedules/{schedule}', [HrisController::class, 'destroySchedule'])->middleware('permission:hris.manage');

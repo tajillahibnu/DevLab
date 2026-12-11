@@ -19,6 +19,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        $migrationDirs = glob(database_path('migrations') . DIRECTORY_SEPARATOR . '*', GLOB_ONLYDIR) ?: [];
+        foreach ($migrationDirs as $dir) {
+            $this->loadMigrationsFrom($dir);
+        }
     }
 }

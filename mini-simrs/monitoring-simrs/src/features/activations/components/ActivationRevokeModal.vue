@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { AppFormModal, HisTextField } from '@/components/ui';
+import { AppFormModal, AppTextField } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 
 const props = defineProps<{
@@ -56,7 +56,7 @@ async function submit() {
     @close="emit('close')"
     @submit="submit"
   >
-    <HisTextField
+    <AppTextField
       v-model.trim="reason"
       label="Alasan Pencabutan *"
       placeholder="Contoh: Pergantian server / refund order"

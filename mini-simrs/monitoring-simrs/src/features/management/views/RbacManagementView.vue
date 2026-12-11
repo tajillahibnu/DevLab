@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { FolderTree, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-vue-next';
-import { HisButton, PageHeader } from '@/components/ui';
+import { AppButton, PageHeader } from '@/components/ui';
 import { apiFetch, fetchMe, hasPermission } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
@@ -145,7 +145,7 @@ useHeaderCreateActions(() => {
         <p>Atur struktur folder menu, pemetaan route ke modul fitur, izin akses per role, dan multi-role operator sistem.</p>
       </div>
       <div class="hero-actions">
-        <HisButton variant="secondary" :disabled="loading" @click="loadAll"><RefreshCw :size="14" /> Segarkan</HisButton>
+        <AppButton variant="secondary" :disabled="loading" @click="loadAll"><RefreshCw :size="14" /> Segarkan</AppButton>
       </div>
     </div>
 
@@ -180,8 +180,8 @@ useHeaderCreateActions(() => {
             <td>{{ menus.find((p) => p.id === m.parent_id)?.label || 'Root' }}</td>
             <td>{{ m.role_ids?.length || 0 }} role</td>
             <td class="row-actions">
-              <HisButton variant="secondary" size="sm" @click="openMenuModal(m)">Edit</HisButton>
-              <HisButton v-if="m.component_key !== 'management'" variant="danger" size="sm" @click="deleteMenu(m)"><Trash2 :size="13" /></HisButton>
+              <AppButton variant="secondary" size="sm" @click="openMenuModal(m)">Edit</AppButton>
+              <AppButton v-if="m.component_key !== 'management'" variant="danger" size="sm" @click="deleteMenu(m)"><Trash2 :size="13" /></AppButton>
             </td>
           </tr>
         </tbody>
@@ -202,7 +202,7 @@ useHeaderCreateActions(() => {
                 {{ r.is_active ? 'Aktif' : 'Nonaktif' }}
               </span>
             </td>
-            <td><HisButton variant="secondary" size="sm" @click="openRoleModal(r)">Atur Akses</HisButton></td>
+            <td><AppButton variant="secondary" size="sm" @click="openRoleModal(r)">Atur Akses</AppButton></td>
           </tr>
         </tbody>
       </table>
@@ -217,7 +217,7 @@ useHeaderCreateActions(() => {
             <td><span class="mono">{{ u.username || '-' }}</span><small style="display:block;color:var(--ink-muted)">{{ u.email }}</small></td>
             <td class="mono">{{ u.role }}</td>
             <td>{{ u.role_ids?.length || 0 }} role</td>
-            <td><HisButton variant="secondary" size="sm" @click="openUserRoleModal(u)">Atur Multi-Role</HisButton></td>
+            <td><AppButton variant="secondary" size="sm" @click="openUserRoleModal(u)">Atur Multi-Role</AppButton></td>
           </tr>
         </tbody>
       </table>

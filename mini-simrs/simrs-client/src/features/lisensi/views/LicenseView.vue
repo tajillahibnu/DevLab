@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 import { KeyRound, RefreshCw, ShieldCheck, Upload } from 'lucide-vue-next';
-import { HisSelect, HisTextArea, HisTextField } from '@/components/ui';
+import { AppSelect, AppTextArea, AppTextField } from '@/components/ui';
 import { apiFetch, refreshPrintStatus } from '@/lib/api';
 
 const statusData = ref<any>(null);
@@ -145,9 +145,9 @@ onMounted(loadAll);
     <div class="two-col">
       <form class="card form-stack" @submit.prevent="saveConfig">
         <h3>1. Identitas Server & Kunci Publik ES256</h3>
-        <HisTextField v-model.trim="configForm.facility_name" label="Nama Faskes" placeholder="RS Harapan Sehat" required />
-        <HisTextField v-model.trim="configForm.installation_uid" label="Installation UID" placeholder="UID instalasi lokal" required />
-        <HisSelect
+        <AppTextField v-model.trim="configForm.facility_name" label="Nama Faskes" placeholder="RS Harapan Sehat" required />
+        <AppTextField v-model.trim="configForm.installation_uid" label="Installation UID" placeholder="UID instalasi lokal" required />
+        <AppSelect
           v-model="configForm.connectivity_mode"
           label="Mode Konektivitas"
           :options="[
@@ -155,9 +155,9 @@ onMounted(loadAll);
             { value: 'online', label: 'Online Internet', subtitle: 'Saldo kunjungan & sinkronisasi cloud' },
           ]"
         />
-        <HisTextField v-model.trim="configForm.monitoring_base_url" label="URL Monitoring SIMRS" placeholder="http://127.0.0.1:8000" />
-        <HisTextField v-model.trim="configForm.api_token" label="API Token Sinkronisasi" placeholder="Tempel jika merotasi token" />
-        <HisTextArea v-model.trim="configForm.public_key_pem" label="Public Key PEM ES256" placeholder="-----BEGIN PUBLIC KEY-----" :rows="3" />
+        <AppTextField v-model.trim="configForm.monitoring_base_url" label="URL Monitoring SIMRS" placeholder="http://127.0.0.1:8000" />
+        <AppTextField v-model.trim="configForm.api_token" label="API Token Sinkronisasi" placeholder="Tempel jika merotasi token" />
+        <AppTextArea v-model.trim="configForm.public_key_pem" label="Public Key PEM ES256" placeholder="-----BEGIN PUBLIC KEY-----" :rows="3" />
         <button class="btn-primary" type="submit">Simpan Konfigurasi</button>
       </form>
 
@@ -165,15 +165,15 @@ onMounted(loadAll);
         <div class="card form-stack">
           <h3>2. Jalur Offline — Request Code & Secret (.lic)</h3>
           <button type="button" class="btn-secondary" @click="generateReqCode">Generate Request Code</button>
-          <HisTextArea v-if="requestCode" readonly :model-value="requestCode" :clearable="false" label="Request Code Instalasi" :rows="3" />
+          <AppTextArea v-if="requestCode" readonly :model-value="requestCode" :clearable="false" label="Request Code Instalasi" :rows="3" />
           <label>Upload File .lic <input type="file" accept=".lic,.txt" @change="handleLicUpload" /></label>
-          <HisTextArea v-model.trim="offlinePayload" label="Signed Secret Payload" placeholder="Atau tempel payload secret .lic" :rows="3" />
+          <AppTextArea v-model.trim="offlinePayload" label="Signed Secret Payload" placeholder="Atau tempel payload secret .lic" :rows="3" />
           <button type="button" class="btn-primary" :disabled="!offlinePayload" @click="activateOffline"><Upload :size="14" /> Aktivasi Offline</button>
         </div>
 
         <div class="card form-stack">
           <h3>3. Jalur Online — Direct Claim & Sinkronisasi</h3>
-          <HisTextField v-model.trim="onlineClaimToken" label="Online Claim Token" placeholder="clm_..." />
+          <AppTextField v-model.trim="onlineClaimToken" label="Online Claim Token" placeholder="clm_..." />
           <div class="row-actions">
             <button type="button" class="btn-primary" :disabled="!onlineClaimToken" @click="claimOnline">Claim Online</button>
             <button type="button" class="btn-secondary" @click="syncOutboxNow">Sinkronkan Outbox</button>

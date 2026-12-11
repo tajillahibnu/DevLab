@@ -1,1 +1,1 @@
-export { default as HisGroupField } from './HisGroupField.vue';
+export { default as AppGroupField } from './AppGroupField.vue';

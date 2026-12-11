@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { AlertTriangle, Package, Plus, RefreshCw, Search, Settings2 } from 'lucide-vue-next';
-import { AppModal, HisCheckbox, HisGroupField, HisSelect, HisTextField } from '@/components/ui';
+import { AppModal, AppCheckbox, AppGroupField, AppSelect, AppTextField } from '@/components/ui';
 import { apiFetch, formatIdr, hasPermission } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
@@ -203,7 +203,7 @@ onMounted(loadAll);
 
     <AppModal :open="showPolicyModal" title="Kebijakan Dinamis Farmasi & Kasir RS" @close="showPolicyModal = false">
       <form id="inv-policy-form" class="form-stack" @submit.prevent="savePolicy">
-        <HisSelect
+        <AppSelect
           v-model="policyForm.stock_allocation_strategy"
           label="Strategi Pengeluaran Batch Obat"
           :options="[
@@ -211,10 +211,10 @@ onMounted(loadAll);
             { value: 'fifo', label: 'FIFO (First In First Out)', subtitle: 'Sesuai urutan barang masuk' },
           ]"
         />
-        <HisTextField v-model.number="policyForm.default_embalase_fee_idr" type="number" min="0" label="Biaya Embalase Default (IDR)" />
-        <HisTextField v-model.number="policyForm.default_racikan_fee_idr" type="number" min="0" label="Jasa Racikan Default (IDR)" />
-        <HisCheckbox v-model="policyForm.require_pharmacy_verification" label="Wajib Telaah Resep (7 Benar) sebelum serah obat" />
-        <HisCheckbox v-model="policyForm.allow_partial_payment" label="Izinkan Pembayaran Parsial / Cicilan di Kasir" />
+        <AppTextField v-model.number="policyForm.default_embalase_fee_idr" type="number" min="0" label="Biaya Embalase Default (IDR)" />
+        <AppTextField v-model.number="policyForm.default_racikan_fee_idr" type="number" min="0" label="Jasa Racikan Default (IDR)" />
+        <AppCheckbox v-model="policyForm.require_pharmacy_verification" label="Wajib Telaah Resep (7 Benar) sebelum serah obat" />
+        <AppCheckbox v-model="policyForm.allow_partial_payment" label="Izinkan Pembayaran Parsial / Cicilan di Kasir" />
       </form>
       <template #footer>
         <button type="button" class="btn-secondary" @click="showPolicyModal = false">Batal</button>
@@ -224,7 +224,7 @@ onMounted(loadAll);
 
     <AppModal :open="showItemModal" title="Tambah Master Obat / Alkes" @close="showItemModal = false; itemGroupPopup = null">
       <div class="form-stack">
-        <HisGroupField
+        <AppGroupField
           title="1. Identitas & Golongan Obat"
           :has-data="Boolean(form.sku || form.name)"
           badge="Wajib"
@@ -235,7 +235,7 @@ onMounted(loadAll);
           ]"
           @open="itemGroupPopup = 'identity'"
         />
-        <HisGroupField
+        <AppGroupField
           title="2. Sediaan, Harga Jual & Stok Awal"
           :has-data="Boolean(form.dosage_form || form.strength || form.sell_price_idr)"
           :items="[
@@ -244,7 +244,7 @@ onMounted(loadAll);
           ]"
           @open="itemGroupPopup = 'spec'"
         />
-        <HisGroupField
+        <AppGroupField
           title="3. Batch & Kedaluwarsa Awal (Opsional)"
           :has-data="Boolean(form.initial_batch_no || form.initial_expired_at)"
           :items="[
@@ -275,9 +275,9 @@ onMounted(loadAll);
       @close="itemGroupPopup = null"
     >
       <div v-if="itemGroupPopup === 'identity'" class="form-stack">
-        <HisTextField v-model.trim="form.sku" label="SKU" placeholder="OBT-001" required />
-        <HisTextField v-model.trim="form.name" label="Nama Barang / Generik" placeholder="Paracetamol 500mg" required />
-        <HisSelect
+        <AppTextField v-model.trim="form.sku" label="SKU" placeholder="OBT-001" required />
+        <AppTextField v-model.trim="form.name" label="Nama Barang / Generik" placeholder="Paracetamol 500mg" required />
+        <AppSelect
           v-model="form.category"
           label="Kategori"
           :options="[
@@ -286,7 +286,7 @@ onMounted(loadAll);
             { value: 'equipment', label: 'Peralatan' },
           ]"
         />
-        <HisSelect
+        <AppSelect
           v-model="form.drug_class"
           label="Golongan Obat"
           :options="[
@@ -298,18 +298,18 @@ onMounted(loadAll);
             { value: 'alkes', label: 'Alkes / BHP' },
           ]"
         />
-        <HisTextField v-model.trim="form.kfa_code" label="Kode KFA (Opsional)" placeholder="KFA-..." />
+        <AppTextField v-model.trim="form.kfa_code" label="Kode KFA (Opsional)" placeholder="KFA-..." />
       </div>
       <div v-else-if="itemGroupPopup === 'spec'" class="form-stack">
-        <HisTextField v-model.trim="form.dosage_form" label="Bentuk Sediaan" placeholder="Tablet / Sirup" />
-        <HisTextField v-model.trim="form.strength" label="Kekuatan / Dosis" placeholder="500 mg" />
-        <HisTextField v-model.trim="form.unit_label" label="Satuan" placeholder="tablet / botol" required />
-        <HisTextField v-model.number="form.sell_price_idr" type="number" min="0" label="Harga Jual (IDR)" required />
-        <HisTextField v-model.number="form.stock_qty" type="number" min="0" label="Stok Awal" required />
+        <AppTextField v-model.trim="form.dosage_form" label="Bentuk Sediaan" placeholder="Tablet / Sirup" />
+        <AppTextField v-model.trim="form.strength" label="Kekuatan / Dosis" placeholder="500 mg" />
+        <AppTextField v-model.trim="form.unit_label" label="Satuan" placeholder="tablet / botol" required />
+        <AppTextField v-model.number="form.sell_price_idr" type="number" min="0" label="Harga Jual (IDR)" required />
+        <AppTextField v-model.number="form.stock_qty" type="number" min="0" label="Stok Awal" required />
       </div>
       <div v-else-if="itemGroupPopup === 'batch'" class="form-stack">
-        <HisTextField v-model.trim="form.initial_batch_no" label="No. Batch Awal" placeholder="B-2026-01" />
-        <HisTextField v-model="form.initial_expired_at" type="date" label="Tanggal Kedaluwarsa" />
+        <AppTextField v-model.trim="form.initial_batch_no" label="No. Batch Awal" placeholder="B-2026-01" />
+        <AppTextField v-model="form.initial_expired_at" type="date" label="Tanggal Kedaluwarsa" />
       </div>
       <template #footer>
         <button type="button" class="btn-primary" @click="itemGroupPopup = null">Simpan Bagian</button>
@@ -318,16 +318,16 @@ onMounted(loadAll);
 
     <AppModal :open="showBatchModal" title="Penerimaan Batch & Expired Date" @close="showBatchModal = false">
       <form id="inv-batch-form" class="form-stack" @submit.prevent="receiveBatch">
-        <HisSelect
+        <AppSelect
           v-model="batchForm.item_id"
           label="Pilih Item Obat / Alkes"
           searchable
           :options="items.map((i) => ({ value: i.id, label: `${i.sku} — ${i.name}`, subtitle: `Stok saat ini: ${i.stock_qty} ${i.unit_label}` }))"
         />
-        <HisTextField v-model.trim="batchForm.batch_no" label="Nomor Batch" placeholder="B-2026-..." required />
-        <HisTextField v-model="batchForm.expired_at" type="date" label="Tanggal Expired" required />
-        <HisTextField v-model.number="batchForm.qty" type="number" min="1" label="Jumlah Diterima" required />
-        <HisTextField v-model.number="batchForm.buy_price_idr" type="number" min="0" label="Harga Beli (IDR)" />
+        <AppTextField v-model.trim="batchForm.batch_no" label="Nomor Batch" placeholder="B-2026-..." required />
+        <AppTextField v-model="batchForm.expired_at" type="date" label="Tanggal Expired" required />
+        <AppTextField v-model.number="batchForm.qty" type="number" min="1" label="Jumlah Diterima" required />
+        <AppTextField v-model.number="batchForm.buy_price_idr" type="number" min="0" label="Harga Beli (IDR)" />
       </form>
       <template #footer>
         <button type="button" class="btn-secondary" @click="showBatchModal = false">Batal</button>

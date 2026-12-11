@@ -1,10 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
-import { FolderTree, Plus, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-vue-next';
-import { AppModal, HisButton, HisCheckbox, HisSelect, HisTextField } from '@/components/ui';
-import { apiFetch, fetchMe } from '@/lib/api';
+import { computed, onMounted, ref } from 'vue';
+import { FolderTree, RefreshCw, ShieldCheck, Users } from 'lucide-vue-next';
+import { AppButton } from '@/components/ui';
+import { apiFetch, fetchMe, hasPermission } from '@/lib/api';
+import { useHeaderCreateActions } from '@/lib/headerActions';
+import { useHeaderSearch } from '@/lib/headerSearch';
+import MenuFormModal from '../components/MenuFormModal.vue';
+import MenuTreeBranch, { type MenuTreeNode } from '../components/MenuTreeBranch.vue';
+import RoleFormModal from '../components/RoleFormModal.vue';
+import UserMultiRoleModal from '../components/UserMultiRoleModal.vue';
 
 const activeTab = ref<'menus' | 'roles' | 'users'>('menus');
+const expandedIds = ref<Set<number>>(new Set());
+const searchQuery = useHeaderSearch('Cari menu, modul, role, atau staf...');
 const loading = ref(false);
 const error = ref('');
 const notice = ref('');
@@ -18,62 +26,66 @@ const roles = ref<any[]>([]);
 const permissions = ref<any[]>([]);
 const users = ref<any[]>([]);
 
-// Menu modal
 const menuModalOpen = ref(false);
-const editingMenuId = ref<number | null>(null);
-const menuForm = reactive({
-  label: '',
-  menu_type: 'item' as 'category' | 'folder' | 'item',
-  subtitle: '',
-  icon: 'Folder',
-  tone: 'blue',
-  to: '/',
-  parent_id: null as number | null,
-  order_num: 10,
-  component_key: '' as string | null,
-  is_active: true,
-  role_ids: [] as number[],
-});
+const editingMenu = ref<any | null>(null);
+const presetParentId = ref<number | null>(null);
 
-// Role modal
 const roleModalOpen = ref(false);
-const editingRoleId = ref<number | null>(null);
-const roleForm = reactive({
-  name: '',
-  slug: '',
-  description: '',
-  is_active: true,
-  menu_ids: [] as number[],
-  permission_ids: [] as number[],
-});
+const editingRole = ref<any | null>(null);
 
-// User multi-role modal
 const userRoleModalOpen = ref(false);
 const editingUser = ref<any | null>(null);
-const userRoleForm = reactive({
-  role_ids: [] as number[],
-  primary_role_id: null as number | null,
+
+const menuTree = computed<MenuTreeNode[]>(() => {
+  const q = searchQuery.value.trim().toLowerCase();
+  const list = [...menus.value].sort((a, b) => (a.order_num ?? 0) - (b.order_num ?? 0) || a.id - b.id);
+  if (q) {
+    return list
+      .filter((m) =>
+        [m.label, m.subtitle, m.to, m.component_key, m.module_key, m.menu_type]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(q)),
+      )
+      .map((m) => ({ ...m, children: [] }));
+  }
+
+  const byId = new Map<number, MenuTreeNode>();
+  for (const item of list) {
+    byId.set(item.id, { ...item, children: [] });
+  }
+
+  const roots: MenuTreeNode[] = [];
+  for (const item of list) {
+    const node = byId.get(item.id)!;
+    if (item.parent_id && byId.has(item.parent_id)) {
+      byId.get(item.parent_id)!.children.push(node);
+    } else {
+      roots.push(node);
+    }
+  }
+  return roots;
 });
 
-const parentOptions = computed(() =>
-  menus.value
-    .filter((m) => m.id !== editingMenuId.value)
-    .map((m) => ({ value: m.id, label: `${m.label} (${m.to})` })),
-);
+const filteredMenusCount = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase();
+  return q ? menuTree.value.length : menus.value.length;
+});
 
-const componentOptions = computed(() => [
-  { value: '', label: '— Folder / Grup Direktori (Tanpa Halaman) —' },
-  ...componentKeys.value.map((k) => ({ value: k, label: k })),
-]);
+const filteredRoles = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase();
+  if (!q) return roles.value;
+  return roles.value.filter((r) =>
+    [r.name, r.slug, r.description].filter(Boolean).some((v) => String(v).toLowerCase().includes(q)),
+  );
+});
 
-const menuTypeOptions = [
-  { value: 'item', label: 'Item Menu Halaman' },
-  { value: 'category', label: 'Kategori / Section Header' },
-  { value: 'folder', label: 'Folder / Sub-menu' },
-];
-
-const iconOptions = computed(() => icons.value.map((i) => ({ value: i, label: i })));
-const toneOptions = computed(() => tones.value.map((t) => ({ value: t, label: t })));
+const filteredUsers = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase();
+  if (!q) return users.value;
+  return users.value.filter((u) =>
+    [u.name, u.username, u.email, u.role].filter(Boolean).some((v) => String(v).toLowerCase().includes(q)),
+  );
+});
 
 async function loadAll() {
   loading.value = true;
@@ -97,70 +109,35 @@ async function loadAll() {
   }
 }
 
-function openMenuModal(menu?: any) {
+function toggleExpand(id: number) {
+  const next = new Set(expandedIds.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  expandedIds.value = next;
+}
+
+function openMenuModal(menu?: any, parentId?: number | null) {
   error.value = '';
-  if (menu) {
-    editingMenuId.value = menu.id;
-    menuForm.label = menu.label;
-    menuForm.menu_type = menu.menu_type || 'item';
-    menuForm.subtitle = menu.subtitle || '';
-    menuForm.icon = menu.icon || 'Folder';
-    menuForm.tone = menu.tone || 'blue';
-    menuForm.to = menu.to;
-    menuForm.parent_id = menu.parent_id ?? null;
-    menuForm.order_num = menu.order_num ?? 0;
-    menuForm.component_key = menu.component_key || '';
-    menuForm.is_active = Boolean(menu.is_active);
-    menuForm.role_ids = [...(menu.role_ids || [])];
-  } else {
-    editingMenuId.value = null;
-    menuForm.label = '';
-    menuForm.menu_type = 'item';
-    menuForm.subtitle = '';
-    menuForm.icon = 'Folder';
-    menuForm.tone = 'blue';
-    menuForm.to = '/';
-    menuForm.parent_id = null;
-    menuForm.order_num = (menus.value.length + 1) * 10;
-    menuForm.component_key = '';
-    menuForm.is_active = true;
-    menuForm.role_ids = [];
-  }
+  editingMenu.value = menu ?? null;
+  presetParentId.value = parentId ?? null;
   menuModalOpen.value = true;
 }
 
-function toggleId(list: number[], id: number) {
-  const idx = list.indexOf(id);
-  if (idx >= 0) list.splice(idx, 1);
-  else list.push(id);
+function openRoleModal(role?: any) {
+  error.value = '';
+  editingRole.value = role ?? null;
+  roleModalOpen.value = true;
 }
 
-async function saveMenu() {
+function openUserRoleModal(user: any) {
   error.value = '';
-  notice.value = '';
-  const payload = {
-    ...menuForm,
-    component_key: menuForm.component_key || null,
-  };
-  try {
-    if (editingMenuId.value) {
-      await apiFetch(`/api/management/menus/${editingMenuId.value}`, {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-      });
-      notice.value = 'Menu & direktori diperbarui.';
-    } else {
-      await apiFetch('/api/management/menus', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      notice.value = 'Menu baru ditambahkan.';
-    }
-    menuModalOpen.value = false;
-    await Promise.all([loadAll(), fetchMe(true)]);
-  } catch (err: any) {
-    error.value = err.message;
-  }
+  editingUser.value = user;
+  userRoleModalOpen.value = true;
+}
+
+async function handleSaved(message: string) {
+  notice.value = message;
+  await Promise.all([loadAll(), fetchMe(true)]);
 }
 
 async function deleteMenu(menu: any) {
@@ -174,310 +151,174 @@ async function deleteMenu(menu: any) {
   }
 }
 
-function openRoleModal(role?: any) {
-  error.value = '';
-  if (role) {
-    editingRoleId.value = role.id;
-    roleForm.name = role.name;
-    roleForm.slug = role.slug;
-    roleForm.description = role.description || '';
-    roleForm.is_active = Boolean(role.is_active);
-    roleForm.menu_ids = [...(role.menu_ids || [])];
-    roleForm.permission_ids = [...(role.permission_ids || [])];
-  } else {
-    editingRoleId.value = null;
-    roleForm.name = '';
-    roleForm.slug = '';
-    roleForm.description = '';
-    roleForm.is_active = true;
-    roleForm.menu_ids = [];
-    roleForm.permission_ids = [];
-  }
-  roleModalOpen.value = true;
-}
-
-async function saveRole() {
-  error.value = '';
-  notice.value = '';
-  try {
-    if (editingRoleId.value) {
-      await apiFetch(`/api/management/roles/${editingRoleId.value}`, {
-        method: 'PATCH',
-        body: JSON.stringify(roleForm),
-      });
-      notice.value = 'Role & hak akses diperbarui.';
-    } else {
-      await apiFetch('/api/management/roles', {
-        method: 'POST',
-        body: JSON.stringify(roleForm),
-      });
-      notice.value = 'Role baru berhasil dibuat.';
-    }
-    roleModalOpen.value = false;
-    await Promise.all([loadAll(), fetchMe(true)]);
-  } catch (err: any) {
-    error.value = err.message;
-  }
-}
-
-function openUserRoleModal(user: any) {
-  editingUser.value = user;
-  userRoleForm.role_ids = [...(user.role_ids || [])];
-  userRoleForm.primary_role_id = user.primary_role_id ?? user.role_ids?.[0] ?? null;
-  userRoleModalOpen.value = true;
-}
-
-async function saveUserRoles() {
-  if (!editingUser.value) return;
-  error.value = '';
-  try {
-    await apiFetch(`/api/management/users/${editingUser.value.id}/roles`, {
-      method: 'POST',
-      body: JSON.stringify(userRoleForm),
-    });
-    notice.value = `Multi-role untuk ${editingUser.value.name} diperbarui.`;
-    userRoleModalOpen.value = false;
-    await Promise.all([loadAll(), fetchMe(true)]);
-  } catch (err: any) {
-    error.value = err.message;
-  }
-}
-
 onMounted(loadAll);
+
+useHeaderCreateActions(() => {
+  if (!hasPermission('rbac.manage')) return [];
+  return [
+    {
+      id: 'menu',
+      label: 'Tambah Menu / Folder',
+      subtitle: 'Tambahkan menu halaman, folder, atau kategori baru',
+      icon: FolderTree,
+      onClick: () => openMenuModal(),
+    },
+    {
+      id: 'role',
+      label: 'Tambah Role',
+      subtitle: 'Buat role baru dan atur hak aksesnya',
+      icon: ShieldCheck,
+      onClick: () => openRoleModal(),
+    },
+  ];
+});
 </script>
 
 <template>
   <section class="page-stack">
-    <div class="hero-banner">
-      <div>
-        <span class="pill-badge" data-tone="lavender"><ShieldCheck :size="13" /> SUPERADMIN RBAC CONTROL</span>
-        <h2>Manajemen Menu Dinamis, Direktori &amp; Multi-Role</h2>
-        <p>Atur struktur folder menu, pemetaan route ke modul fitur, izin akses per role, dan multi-role pengguna.</p>
-      </div>
-      <div class="row-actions">
-        <HisButton variant="secondary" :disabled="loading" @click="loadAll">
-          <RefreshCw :size="14" /> Segarkan
-        </HisButton>
-        <HisButton v-if="activeTab === 'menus'" variant="primary" @click="openMenuModal()">
-          <Plus :size="14" /> Tambah Menu / Folder
-        </HisButton>
-        <HisButton v-else-if="activeTab === 'roles'" variant="primary" @click="openRoleModal()">
-          <Plus :size="14" /> Tambah Role
-        </HisButton>
-      </div>
-    </div>
-
-    <div class="tab-toolbar">
-      <div class="segmented-tabs">
-        <button type="button" :class="{ active: activeTab === 'menus' }" @click="activeTab = 'menus'">
-          <FolderTree :size="14" /> Menu &amp; Direktori
-        </button>
-        <button type="button" :class="{ active: activeTab === 'roles' }" @click="activeTab = 'roles'">
-          <ShieldCheck :size="14" /> Role &amp; Permission
-        </button>
-        <button type="button" :class="{ active: activeTab === 'users' }" @click="activeTab = 'users'">
-          <Users :size="14" /> Multi-Role Pengguna
-        </button>
-      </div>
-    </div>
-
     <p v-if="error" class="alert-err">{{ error }}</p>
     <p v-if="notice" class="alert-ok">{{ notice }}</p>
 
-    <!-- Tab 1: Menus -->
-    <div v-if="activeTab === 'menus'" class="panel-card">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Urutan</th>
-            <th>Menu / Direktori</th>
-            <th>Route Path</th>
-            <th>Modul Fitur</th>
-            <th>Parent</th>
-            <th>Role Diizinkan</th>
-            <th>Aksi</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="m in menus" :key="m.id">
-            <td class="mono">{{ m.order_num }}</td>
-            <td>
-              <strong>{{ m.label }}</strong>
-              <small v-if="m.subtitle" style="display:block;color:var(--ink-muted)">{{ m.subtitle }}</small>
-            </td>
-            <td class="mono">{{ m.to }}</td>
-            <td>
-              <span class="pill-badge" :data-tone="m.menu_type === 'category' ? 'lavender' : m.component_key ? 'blue' : 'yellow'">
-                {{ m.menu_type === 'category' ? 'Kategori' : m.component_key || 'Folder / Grup' }}
-              </span>
-            </td>
-            <td>{{ menus.find((p) => p.id === m.parent_id)?.label || 'Root' }}</td>
-            <td>{{ m.role_ids?.length || 0 }} role</td>
-            <td class="row-actions">
-              <HisButton variant="secondary" size="sm" @click="openMenuModal(m)">Edit</HisButton>
-              <HisButton
-                v-if="m.component_key !== 'management'"
-                variant="danger"
-                size="sm"
-                @click="deleteMenu(m)"
-              >
-                <Trash2 :size="13" />
-              </HisButton>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <div class="mgmt-toolbar">
+      <div class="mgmt-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          class="mgmt-tab"
+          :class="{ active: activeTab === 'menus' }"
+          @click="activeTab = 'menus'"
+        >
+          <FolderTree :size="14" />
+          <span>Menu &amp; Direktori</span>
+          <span class="mgmt-tab-count">{{ filteredMenusCount }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="mgmt-tab"
+          :class="{ active: activeTab === 'roles' }"
+          @click="activeTab = 'roles'"
+        >
+          <ShieldCheck :size="14" />
+          <span>Role &amp; Permission</span>
+          <span class="mgmt-tab-count">{{ filteredRoles.length }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="mgmt-tab"
+          :class="{ active: activeTab === 'users' }"
+          @click="activeTab = 'users'"
+        >
+          <Users :size="14" />
+          <span>Multi-Role Pengguna</span>
+          <span class="mgmt-tab-count">{{ filteredUsers.length }}</span>
+        </button>
+      </div>
+
+      <button
+        type="button"
+        class="icon-ghost-btn"
+        :disabled="loading"
+        title="Segarkan data"
+        aria-label="Segarkan data"
+        @click="loadAll"
+      >
+        <RefreshCw :size="14" :class="{ 'spin-icon': loading }" />
+      </button>
     </div>
 
-    <!-- Tab 2: Roles & Permissions -->
-    <div v-if="activeTab === 'roles'" class="panel-card">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Role</th>
-            <th>Slug</th>
-            <th>Menu Aktif</th>
-            <th>Permission Action</th>
-            <th>Status</th>
-            <th>Aksi</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="r in roles" :key="r.id">
-            <td><strong>{{ r.name }}</strong></td>
-            <td class="mono">{{ r.slug }}</td>
-            <td>{{ r.menu_ids?.length || 0 }} menu</td>
-            <td>{{ r.slug === 'superadmin' ? 'Semua (Full Access)' : `${r.permission_ids?.length || 0} izin` }}</td>
-            <td>
-              <span class="pill-badge" :data-tone="r.is_active ? 'mint' : 'pink'">
-                {{ r.is_active ? 'Aktif' : 'Nonaktif' }}
-              </span>
-            </td>
-            <td>
-              <HisButton variant="secondary" size="sm" @click="openRoleModal(r)">Atur Akses</HisButton>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <MenuTreeBranch
+      v-if="activeTab === 'menus'"
+      :nodes="menuTree"
+      :expanded-ids="expandedIds"
+      @toggle="toggleExpand"
+      @add-child="(parent) => openMenuModal(undefined, parent.id)"
+      @edit="openMenuModal"
+      @delete="deleteMenu"
+    />
+
+    <div v-if="activeTab === 'roles'" class="mgmt-role-grid">
+      <article v-for="r in filteredRoles" :key="r.id" class="mgmt-role-card">
+        <div class="mgmt-role-head">
+          <div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <strong style="font-size:14px;color:var(--ink-primary)">{{ r.name }}</strong>
+              <span class="mgmt-status-dot" :class="r.is_active ? 'is-on' : 'is-off'" />
+            </div>
+            <div style="margin-top:4px">
+              <code style="font:11px 'IBM Plex Mono',monospace;background:var(--bg-subtle);padding:2px 6px;border-radius:4px">{{ r.slug }}</code>
+            </div>
+            <p v-if="r.description" class="sub" style="margin:6px 0 0">{{ r.description }}</p>
+          </div>
+          <span class="mgmt-badge-sm" :data-tone="r.is_active ? 'mint' : 'pink'">
+            {{ r.is_active ? 'Aktif' : 'Nonaktif' }}
+          </span>
+        </div>
+
+        <div class="mgmt-role-foot">
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <span class="mgmt-badge-sm" data-tone="blue">{{ r.menu_ids?.length || 0 }} menu</span>
+            <span class="mgmt-badge-sm" data-tone="lavender">
+              {{ r.slug === 'superadmin' ? 'Full Access' : `${r.permission_ids?.length || 0} izin` }}
+            </span>
+          </div>
+          <AppButton variant="secondary" size="sm" @click="openRoleModal(r)">Atur Akses</AppButton>
+        </div>
+      </article>
     </div>
 
-    <!-- Tab 3: Multi-Role Users -->
-    <div v-if="activeTab === 'users'" class="panel-card">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Nama Staf</th>
-            <th>Username / Email</th>
-            <th>Role Aktif</th>
-            <th>Jumlah Role</th>
-            <th>Aksi</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="u in users" :key="u.id">
-            <td><strong>{{ u.name }}</strong></td>
-            <td>
-              <span class="mono">{{ u.username || '-' }}</span>
-              <small style="display:block;color:var(--ink-muted)">{{ u.email }}</small>
-            </td>
-            <td class="mono">{{ u.role }}</td>
-            <td>{{ u.role_ids?.length || 0 }} role</td>
-            <td>
-              <HisButton variant="secondary" size="sm" @click="openUserRoleModal(u)">Atur Multi-Role</HisButton>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <div v-if="activeTab === 'users'" class="mgmt-user-list">
+      <div v-for="u in filteredUsers" :key="u.id" class="mgmt-user-row">
+        <div style="display:flex;align-items:center;gap:12px;min-width:0">
+          <span class="avatar-circle avatar-circle--sm" data-tone="lavender" style="border-radius:4px">
+            {{ (u.name || 'U').split(/\s+/).slice(0, 2).map((p: string) => p[0]?.toUpperCase() || '').join('') }}
+          </span>
+          <div style="min-width:0">
+            <strong style="font-size:13.5px;color:var(--ink-primary)">{{ u.name }}</strong>
+            <div class="mgmt-node-meta">
+              <code>{{ u.username || '-' }}</code>
+              <span>{{ u.email }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="mgmt-badge-sm" data-tone="blue">{{ u.role }}</span>
+          <span class="mgmt-badge-sm" data-tone="mint">{{ u.role_ids?.length || 0 }} role</span>
+          <AppButton variant="secondary" size="sm" @click="openUserRoleModal(u)">Atur Multi-Role</AppButton>
+        </div>
+      </div>
     </div>
 
-    <!-- Modal: Menu -->
-    <AppModal :open="menuModalOpen" :title="editingMenuId ? 'Edit Menu / Direktori' : 'Tambah Menu / Direktori'" @close="menuModalOpen = false">
-      <form class="form-stack" @submit.prevent="saveMenu">
-        <HisTextField v-model.trim="menuForm.label" label="Nama Menu / Kategori" placeholder="Contoh: Pelayanan Klinis" required />
-        <HisSelect v-model="menuForm.menu_type" label="Tipe Node" :options="menuTypeOptions" />
-        <HisTextField v-model.trim="menuForm.subtitle" label="Subjudul (Opsional)" placeholder="Keterangan singkat" />
-        <HisTextField v-model.trim="menuForm.to" label="Route Path" placeholder="/rawat-jalan atau #folder" required />
-        <HisSelect v-model="menuForm.component_key" label="Target Modul Fitur" :options="componentOptions" />
-        <HisSelect v-model="menuForm.parent_id" label="Parent Direktori (Opsional)" :options="parentOptions" clearable />
-        <HisTextField v-model.number="menuForm.order_num" type="number" label="Urutan Tampil" required />
-        <HisSelect v-model="menuForm.icon" label="Ikon Sidebar" :options="iconOptions" />
-        <HisSelect v-model="menuForm.tone" label="Warna Pastel Ikon" :options="toneOptions" />
-        <HisCheckbox v-model="menuForm.is_active" label="Menu Aktif Ditampilkan" />
+    <MenuFormModal
+      :open="menuModalOpen"
+      :menu="editingMenu"
+      :preset-parent-id="presetParentId"
+      :menus="menus"
+      :roles="roles"
+      :component-keys="componentKeys"
+      :icons="icons"
+      :tones="tones"
+      @close="menuModalOpen = false"
+      @saved="handleSaved"
+    />
 
-        <div class="checkbox-grid">
-          <strong style="font-size:12px;color:var(--ink-secondary)">Role yang Dapat Mengakses:</strong>
-          <div class="checkbox-grid-items">
-            <label v-for="r in roles" :key="r.id" class="check-chip">
-              <input type="checkbox" :checked="menuForm.role_ids.includes(r.id)" @change="toggleId(menuForm.role_ids, r.id)" />
-              <span>{{ r.name }}</span>
-            </label>
-          </div>
-        </div>
+    <RoleFormModal
+      :open="roleModalOpen"
+      :role="editingRole"
+      :menus="menus"
+      :permissions="permissions"
+      @close="roleModalOpen = false"
+      @saved="handleSaved"
+    />
 
-        <div class="modal-foot">
-          <HisButton variant="secondary" @click="menuModalOpen = false">Batal</HisButton>
-          <HisButton type="submit" variant="primary">Simpan Menu</HisButton>
-        </div>
-      </form>
-    </AppModal>
-
-    <!-- Modal: Role -->
-    <AppModal :open="roleModalOpen" :title="editingRoleId ? `Atur Role: ${roleForm.name}` : 'Tambah Role Baru'" @close="roleModalOpen = false">
-      <form class="form-stack" @submit.prevent="saveRole">
-        <HisTextField v-model.trim="roleForm.name" label="Nama Role" required />
-        <HisTextField v-if="!editingRoleId" v-model.trim="roleForm.slug" label="Slug Role (Opsional)" placeholder="mis: kepala_poli" />
-        <HisTextField v-model.trim="roleForm.description" label="Deskripsi" />
-        <HisCheckbox v-model="roleForm.is_active" label="Role Aktif" />
-
-        <div class="checkbox-grid">
-          <strong style="font-size:12px;color:var(--ink-secondary)">Menu yang Diizinkan:</strong>
-          <div class="checkbox-grid-items">
-            <label v-for="m in menus" :key="m.id" class="check-chip">
-              <input type="checkbox" :checked="roleForm.menu_ids.includes(m.id)" @change="toggleId(roleForm.menu_ids, m.id)" />
-              <span>{{ m.label }}</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="checkbox-grid">
-          <strong style="font-size:12px;color:var(--ink-secondary)">Permission Action:</strong>
-          <div class="checkbox-grid-items">
-            <label v-for="p in permissions" :key="p.id" class="check-chip" :title="p.description">
-              <input type="checkbox" :checked="roleForm.permission_ids.includes(p.id)" @change="toggleId(roleForm.permission_ids, p.id)" />
-              <span class="mono">{{ p.slug }}</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="modal-foot">
-          <HisButton variant="secondary" @click="roleModalOpen = false">Batal</HisButton>
-          <HisButton type="submit" variant="primary">Simpan Role</HisButton>
-        </div>
-      </form>
-    </AppModal>
-
-    <!-- Modal: User Multi-Role -->
-    <AppModal :open="userRoleModalOpen" :title="`Multi-Role: ${editingUser?.name || ''}`" @close="userRoleModalOpen = false">
-      <form class="form-stack" @submit.prevent="saveUserRoles">
-        <div class="checkbox-grid">
-          <strong style="font-size:12px;color:var(--ink-secondary)">Pilih Role yang Dimiliki Staf:</strong>
-          <div class="checkbox-grid-items">
-            <label v-for="r in roles" :key="r.id" class="check-chip">
-              <input type="checkbox" :checked="userRoleForm.role_ids.includes(r.id)" @change="toggleId(userRoleForm.role_ids, r.id)" />
-              <span>{{ r.name }}</span>
-            </label>
-          </div>
-        </div>
-        <HisSelect
-          v-model="userRoleForm.primary_role_id"
-          label="Role Utama Default Saat Login"
-          :options="roles.filter((r) => userRoleForm.role_ids.includes(r.id)).map((r) => ({ value: r.id, label: r.name }))"
-        />
-        <div class="modal-foot">
-          <HisButton variant="secondary" @click="userRoleModalOpen = false">Batal</HisButton>
-          <HisButton type="submit" variant="primary">Simpan Multi-Role</HisButton>
-        </div>
-      </form>
-    </AppModal>
+    <UserMultiRoleModal
+      :open="userRoleModalOpen"
+      :user="editingUser"
+      :roles="roles"
+      @close="userRoleModalOpen = false"
+      @saved="handleSaved"
+    />
   </section>
 </template>

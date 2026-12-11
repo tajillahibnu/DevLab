@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue';
-import { AppFormModal, HisSelect } from '@/components/ui';
+import { AppFormModal, AppSelect } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 
 const props = defineProps<{
@@ -75,7 +75,7 @@ async function submit() {
         </label>
       </div>
     </div>
-    <HisSelect
+    <AppSelect
       v-model="form.primary_role_id"
       label="Role Utama Default"
       :options="roles.filter((r) => form.role_ids.includes(r.id)).map((r) => ({ value: r.id, label: r.name }))"

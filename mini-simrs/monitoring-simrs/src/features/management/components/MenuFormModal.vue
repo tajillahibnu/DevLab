@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
-import { AppFormModal, HisCheckbox, HisSelect, HisTextField } from '@/components/ui';
+import { AppFormModal, AppCheckbox, AppSelect, AppTextField } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 
 const props = defineProps<{
@@ -128,16 +128,16 @@ async function submit() {
     @close="emit('close')"
     @submit="submit"
   >
-    <HisTextField v-model.trim="form.label" label="Nama Menu / Kategori *" required />
-    <HisSelect v-model="form.menu_type" label="Tipe Node" :options="menuTypeOptions" />
-    <HisTextField v-model.trim="form.subtitle" label="Subjudul (Opsional)" />
-    <HisTextField v-model.trim="form.to" label="Route Path *" required />
-    <HisSelect v-model="form.component_key" label="Target Modul Fitur" :options="componentOptions" />
-    <HisSelect v-model="form.parent_id" label="Parent Kategori / Folder" :options="parentOptions" clearable />
-    <HisTextField v-model.number="form.order_num" type="number" label="Urutan Tampil *" required />
-    <HisSelect v-model="form.icon" label="Ikon Sidebar" :options="iconOptions" />
-    <HisSelect v-model="form.tone" label="Warna Pastel Ikon" :options="toneOptions" />
-    <HisCheckbox v-model="form.is_active" label="Menu Aktif" />
+    <AppTextField v-model.trim="form.label" label="Nama Menu / Kategori *" required />
+    <AppSelect v-model="form.menu_type" label="Tipe Node" :options="menuTypeOptions" />
+    <AppTextField v-model.trim="form.subtitle" label="Subjudul (Opsional)" />
+    <AppTextField v-model.trim="form.to" label="Route Path *" required />
+    <AppSelect v-model="form.component_key" label="Target Modul Fitur" :options="componentOptions" />
+    <AppSelect v-model="form.parent_id" label="Parent Kategori / Folder" :options="parentOptions" clearable />
+    <AppTextField v-model.number="form.order_num" type="number" label="Urutan Tampil *" required />
+    <AppSelect v-model="form.icon" label="Ikon Sidebar" :options="iconOptions" />
+    <AppSelect v-model="form.tone" label="Warna Pastel Ikon" :options="toneOptions" />
+    <AppCheckbox v-model="form.is_active" label="Menu Aktif" />
     <div class="checkbox-grid">
       <strong style="font-size:12px;color:var(--ink-secondary)">Role yang Diizinkan:</strong>
       <div class="checkbox-grid-items">

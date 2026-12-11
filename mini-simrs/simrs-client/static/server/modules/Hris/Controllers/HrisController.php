@@ -256,6 +256,43 @@ class HrisController extends Controller
         return response()->json(['staff' => $staff->fresh(['unit', 'user'])]);
     }
 
+    public function destroyStaff(Request $request, StaffProfile $staff, ClinicalAuditService $audit): JsonResponse
+    {
+        $name = $staff->name;
+        $staffId = $staff->id;
+        $staff->delete();
+
+        $audit->record($request->user(), 'hris.staff_deleted', 'StaffProfile', $staffId, "Menghapus data pegawai {$name}", null, $request);
+
+        return response()->json(['message' => 'Data pegawai berhasil dihapus.']);
+    }
+
+    public function bulkDestroyStaff(Request $request, ClinicalAuditService $audit): JsonResponse
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer', 'exists:staff_profiles,id'],
+        ]);
+
+        $ids = array_values(array_unique($data['ids']));
+        $deletedCount = StaffProfile::whereIn('id', $ids)->delete();
+
+        $audit->record(
+            $request->user(),
+            'hris.staff_bulk_deleted',
+            'StaffProfile',
+            null,
+            "Menghapus massal {$deletedCount} data pegawai",
+            ['ids' => $ids],
+            $request
+        );
+
+        return response()->json([
+            'deleted_count' => $deletedCount,
+            'message' => "{$deletedCount} data pegawai berhasil dihapus.",
+        ]);
+    }
+
     public function storeShift(Request $request): JsonResponse
     {
         $data = $request->validate([

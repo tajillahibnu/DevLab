@@ -1,1 +1,1 @@
-export { default as HisSelect } from './HisSelect.vue';
+export { default as AppSelect } from './AppSelect.vue';

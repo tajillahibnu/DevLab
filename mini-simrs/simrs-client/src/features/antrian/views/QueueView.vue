@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { CalendarCheck, CalendarClock, Plus, Printer, RefreshCw, Search, Ticket, Users } from 'lucide-vue-next';
-import { AppModal, HisSelect, HisTextField } from '@/components/ui';
+import { AppModal, AppSelect, AppTextField } from '@/components/ui';
 import { apiFetch, executePrint } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
@@ -165,18 +165,6 @@ onMounted(loadAll);
 
 <template>
   <section class="stack">
-    <div class="hero-banner">
-      <div>
-        <span class="hero-eyebrow">ALUR ADMISI, RESERVASI & ANTREAN MULTI-SALURAN</span>
-        <h2>Manajemen Antrean & Check-in Pasien</h2>
-        <p>Kelola antrean umum loket, konsultasi dokter terikat kuota ruangan, penunjang medis, dan pengalihan otomatis kuota reservasi yang melewati masa tenggang.</p>
-      </div>
-      <div class="hero-actions">
-        <button type="button" class="btn-pastel" @click="showQueueModal = true"><Plus :size="15" /> Ambil Antrean</button>
-        <button type="button" class="btn-secondary" @click="showReservationModal = true"><CalendarCheck :size="15" /> Buat Reservasi</button>
-      </div>
-    </div>
-
     <div class="kpi-grid">
       <div class="kpi-card">
         <span class="icon-squircle" data-tone="yellow"><Ticket :size="20" /></span>
@@ -250,20 +238,20 @@ onMounted(loadAll);
 
     <AppModal :open="showQueueModal" title="Ambil Nomor Antrean" @close="showQueueModal = false">
       <form id="q-take-form" class="form-stack" @submit.prevent="takeQueue">
-        <HisSelect
+        <AppSelect
           v-model="queueForm.queue_channel_id"
           label="Saluran Layanan"
           searchable
           :options="channels.map((c) => ({ value: c.id, label: `[${c.prefix}] ${c.name}`, subtitle: c.category }))"
         />
-        <HisSelect
+        <AppSelect
           v-if="selectedChannel?.requires_identity"
           v-model="queueForm.patient_id"
           label="Pasien (RM / NIK / BPJS)"
           searchable
           :options="patients.map((p) => ({ value: p.id, label: `${p.mrn} — ${p.name}`, subtitle: p.nik || p.bpjs_no || 'Pasien terdaftar' }))"
         />
-        <HisSelect
+        <AppSelect
           v-if="selectedChannel?.requires_doctor_schedule"
           v-model="queueForm.doctor_schedule_id"
           label="Dokter & Jadwal Praktik Hari Ini"
@@ -279,20 +267,20 @@ onMounted(loadAll);
 
     <AppModal :open="showReservationModal" title="Buat Reservasi Kunjungan Dokter" @close="showReservationModal = false">
       <form id="q-res-form" class="form-stack" @submit.prevent="createReservation">
-        <HisSelect
+        <AppSelect
           v-model="resForm.patient_id"
           label="Pasien"
           searchable
           :options="patients.map((p) => ({ value: p.id, label: `${p.mrn} — ${p.name}`, subtitle: p.nik || p.bpjs_no }))"
         />
-        <HisSelect
+        <AppSelect
           v-model="resForm.doctor_schedule_id"
           label="Jadwal Dokter"
           searchable
           :options="schedulesToday.map((s) => ({ value: s.id, label: s.staff?.name || '-', subtitle: `Sisa kuota reservasi: ${s.available_reservation_slots}` }))"
         />
-        <HisTextField v-model="resForm.reservation_date" type="date" label="Tanggal Kunjungan" required />
-        <HisTextField v-model="resForm.slot_time" type="time" label="Jam Slot" required />
+        <AppTextField v-model="resForm.reservation_date" type="date" label="Tanggal Kunjungan" required />
+        <AppTextField v-model="resForm.slot_time" type="time" label="Jam Slot" required />
       </form>
       <template #footer>
         <button type="button" class="btn-secondary" @click="showReservationModal = false">Batal</button>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
-import { AppFormModal, HisCheckbox, HisTextField } from '@/components/ui';
+import { AppFormModal, AppCheckbox, AppTextField } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 
 const props = defineProps<{
@@ -90,10 +90,10 @@ async function submit() {
     @close="emit('close')"
     @submit="submit"
   >
-    <HisTextField v-model.trim="form.name" label="Nama Role *" required />
-    <HisTextField v-if="!editingId" v-model.trim="form.slug" label="Slug Role (Opsional)" />
-    <HisTextField v-model.trim="form.description" label="Deskripsi" />
-    <HisCheckbox v-model="form.is_active" label="Role Aktif" />
+    <AppTextField v-model.trim="form.name" label="Nama Role *" required />
+    <AppTextField v-if="!editingId" v-model.trim="form.slug" label="Slug Role (Opsional)" />
+    <AppTextField v-model.trim="form.description" label="Deskripsi" />
+    <AppCheckbox v-model="form.is_active" label="Role Aktif" />
 
     <div class="checkbox-grid">
       <strong style="font-size:12px;color:var(--ink-secondary)">Menu yang Diizinkan:</strong>

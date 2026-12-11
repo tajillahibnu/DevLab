@@ -1,1 +1,1 @@
-export { default as HisCheckbox } from './HisCheckbox.vue';
+export { default as AppCheckbox } from './AppCheckbox.vue';

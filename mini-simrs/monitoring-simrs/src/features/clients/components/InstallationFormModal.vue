@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue';
-import { AppFormModal, HisGroupField, HisSelect, HisTextField } from '@/components/ui';
+import { AppFormModal, AppGroupField, AppSelect, AppTextField } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 
 const props = defineProps<{
@@ -73,7 +73,7 @@ async function submit() {
     @close="emit('close')"
     @submit="submit"
   >
-    <HisGroupField
+    <AppGroupField
       title="1. Klinik / RS & Nama Server"
       badge="Wajib"
       initial-mode="edit"
@@ -82,16 +82,16 @@ async function submit() {
         { label: 'Nama Server / Unit', value: form.name || '-' },
       ]"
     >
-      <HisSelect
+      <AppSelect
         v-model="form.organization_id"
         label="Klinik / RS"
         searchable
         :options="organizations.map((org) => ({ value: org.id, label: `${org.name} (${org.code})` }))"
       />
-      <HisTextField v-model.trim="form.name" label="Nama Server / Unit *" placeholder="Server Utama LAN" required />
-    </HisGroupField>
+      <AppTextField v-model.trim="form.name" label="Nama Server / Unit *" placeholder="Server Utama LAN" required />
+    </AppGroupField>
 
-    <HisGroupField
+    <AppGroupField
       title="2. Konektivitas & Spesifikasi Hardware"
       initial-mode="view"
       :items="[
@@ -99,7 +99,7 @@ async function submit() {
         { label: 'Catatan Hardware', value: form.hardware_notes || '-' },
       ]"
     >
-      <HisSelect
+      <AppSelect
         v-model="form.connectivity_mode"
         label="Mode Konektivitas"
         :options="[
@@ -107,7 +107,7 @@ async function submit() {
           { value: 'online', label: 'Online Internet', subtitle: 'Saldo kunjungan & kontrak' },
         ]"
       />
-      <HisTextField v-model.trim="form.hardware_notes" label="Catatan Hardware" placeholder="Spec server, kiosk, printer" />
-    </HisGroupField>
+      <AppTextField v-model.trim="form.hardware_notes" label="Catatan Hardware" placeholder="Spec server, kiosk, printer" />
+    </AppGroupField>
   </AppFormModal>
 </template>

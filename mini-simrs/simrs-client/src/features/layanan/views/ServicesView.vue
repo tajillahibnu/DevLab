@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { Activity, CheckCircle2, ClipboardList, FlaskConical, Plus, RefreshCw, Search } from 'lucide-vue-next';
-import { AppModal, HisGroupField, HisSelect, HisTextArea, HisTextField } from '@/components/ui';
+import { AppModal, AppGroupField, AppSelect, AppTextArea, AppTextField } from '@/components/ui';
 import { apiFetch, formatIdr, hasPermission } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
@@ -193,7 +193,7 @@ onMounted(loadAll);
 
     <AppModal :open="showServiceModal" title="Tambah Master Layanan" @close="showServiceModal = false; serviceGroupPopup = null">
       <div class="form-stack">
-        <HisGroupField
+        <AppGroupField
           title="1. Identitas & Kategori Layanan"
           :has-data="Boolean(form.code || form.name)"
           badge="Wajib"
@@ -203,7 +203,7 @@ onMounted(loadAll);
           ]"
           @open="serviceGroupPopup = 'info'"
         />
-        <HisGroupField
+        <AppGroupField
           title="2. Unit Pelaksana, Antrean & Tarif"
           :has-data="Boolean(form.facility_fee_idr || form.doctor_fee_idr || form.unit_id)"
           :items="[
@@ -228,9 +228,9 @@ onMounted(loadAll);
       @close="serviceGroupPopup = null"
     >
       <div v-if="serviceGroupPopup === 'info'" class="form-stack">
-        <HisTextField v-model.trim="form.code" label="Kode Layanan" placeholder="TND-001" required />
-        <HisTextField v-model.trim="form.name" label="Nama Layanan" placeholder="Nama tindakan / pemeriksaan" required />
-        <HisSelect
+        <AppTextField v-model.trim="form.code" label="Kode Layanan" placeholder="TND-001" required />
+        <AppTextField v-model.trim="form.name" label="Nama Layanan" placeholder="Nama tindakan / pemeriksaan" required />
+        <AppSelect
           v-model="form.category"
           label="Kategori Layanan"
           :options="[
@@ -243,22 +243,22 @@ onMounted(loadAll);
         />
       </div>
       <div v-else-if="serviceGroupPopup === 'tarif'" class="form-stack">
-        <HisSelect
+        <AppSelect
           v-model="form.unit_id"
           label="Unit Pelaksana"
           placeholder="Semua Unit"
           clearable
           :options="units.map((u) => ({ value: u.id, label: u.name }))"
         />
-        <HisSelect
+        <AppSelect
           v-model="form.queue_channel_id"
           label="Saluran Antrean"
           placeholder="Tanpa Antrean"
           clearable
           :options="channels.map((c) => ({ value: c.id, label: `[${c.prefix}] ${c.name}` }))"
         />
-        <HisTextField v-model.number="form.facility_fee_idr" type="number" min="0" label="Jasa Sarana (IDR)" required />
-        <HisTextField v-model.number="form.doctor_fee_idr" type="number" min="0" label="Jasa Medis (IDR)" required />
+        <AppTextField v-model.number="form.facility_fee_idr" type="number" min="0" label="Jasa Sarana (IDR)" required />
+        <AppTextField v-model.number="form.doctor_fee_idr" type="number" min="0" label="Jasa Medis (IDR)" required />
       </div>
       <template #footer>
         <button type="button" class="btn-primary" @click="serviceGroupPopup = null">Simpan Bagian</button>
@@ -268,7 +268,7 @@ onMounted(loadAll);
     <AppModal :open="Boolean(completingOrder)" title="Input Hasil Pemeriksaan Penunjang" @close="completingOrder = null">
       <form id="svc-complete-form" class="form-stack" @submit.prevent="submitComplete">
         <p class="sub" v-if="completingOrder">Layanan: <strong>{{ completingOrder.service?.name }}</strong> — {{ completingOrder.encounter?.patient?.name }}</p>
-        <HisTextArea v-model="resultNoteDraft" label="Hasil Pemeriksaan / Catatan" placeholder="Masukkan hasil lab/radiologi..." :rows="3" required />
+        <AppTextArea v-model="resultNoteDraft" label="Hasil Pemeriksaan / Catatan" placeholder="Masukkan hasil lab/radiologi..." :rows="3" required />
       </form>
       <template #footer>
         <button type="button" class="btn-secondary" @click="completingOrder = null">Batal</button>

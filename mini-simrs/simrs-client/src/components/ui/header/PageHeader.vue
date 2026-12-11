@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { clientState } from '@/lib/api';
-import { flattenNavigableMenus, resolveMenuIcon } from '@/lib/menuIcons';
+import { flattenNavigableMenus } from '@/lib/menuIcons';
 
 const props = withDefaults(
   defineProps<{
@@ -32,7 +32,6 @@ const resolvedTitle = computed(
   () => props.title || activeMenu.value?.label || (route.meta.title as string | undefined) || 'SIMRS Client',
 );
 const resolvedSubtitle = computed(() => props.subtitle || activeMenu.value?.subtitle || '');
-const resolvedIcon = computed(() => resolveMenuIcon(props.icon ?? activeMenu.value?.icon));
 const resolvedTone = computed(() => props.tone || activeMenu.value?.tone || 'blue');
 </script>
 
@@ -44,9 +43,7 @@ const resolvedTone = computed(() => props.tone || activeMenu.value?.tone || 'blu
         <span class="jira-breadcrumb-sep">/</span>
       </div>
       <div class="jira-page-title-row">
-        <span class="jira-page-icon" :data-tone="resolvedTone">
-          <component :is="resolvedIcon" :size="16" />
-        </span>
+        <span class="jira-page-accent" :data-tone="resolvedTone" aria-hidden="true" />
         <div class="jira-page-titles">
           <h1>{{ resolvedTitle }}</h1>
           <p v-if="resolvedSubtitle" class="jira-page-sub">{{ resolvedSubtitle }}</p>

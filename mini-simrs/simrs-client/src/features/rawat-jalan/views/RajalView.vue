@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ClipboardCheck, HeartPulse, Plus, Printer, RefreshCw, Search, Stethoscope, UserPlus, Users } from 'lucide-vue-next';
-import { AppModal, HisCheckbox, HisGroupField, HisSelect, HisTextArea, HisTextField } from '@/components/ui';
+import { AppModal, AppCheckbox, AppGroupField, AppSelect, AppTextArea, AppTextField } from '@/components/ui';
 import { apiFetch, executePrint, formatIdr, hasPermission, refreshPrintStatus } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
@@ -311,18 +311,6 @@ onMounted(loadAll);
 
 <template>
   <section class="stack">
-    <div class="hero-banner">
-      <div>
-        <span class="hero-eyebrow">RAWAT JALAN, ASESMEN AWAL & REKAM MEDIS (SOAP)</span>
-        <h2>Pelayanan Klinis Pasien Terintegrasi</h2>
-        <p>Alur berurutan dari registrasi pasien, triase tanda vital perawat, analisa SOAP dokter, order tindakan/penunjang, hingga resep farmasi standar Indonesia.</p>
-      </div>
-      <div class="hero-actions" v-if="hasPermission('patients.manage')">
-        <button type="button" class="btn-pastel" @click="showPatientModal = true"><UserPlus :size="15" /> Pasien Baru</button>
-        <button type="button" class="btn-secondary" @click="showEncounterModal = true"><Plus :size="15" /> Buka Kunjungan</button>
-      </div>
-    </div>
-
     <div class="kpi-grid">
       <div class="kpi-card">
         <span class="icon-squircle" data-tone="blue"><Stethoscope :size="20" /></span>
@@ -399,7 +387,7 @@ onMounted(loadAll);
     <!-- MODALS (worklist single-column 480px HIS dialog + Group Popup pattern) -->
     <AppModal :open="showPatientModal" title="Registrasi Pasien Baru" @close="showPatientModal = false; patientGroupPopup = null">
       <div class="form-stack">
-        <HisGroupField
+        <AppGroupField
           title="1. Identitas Pasien (Nama, NIK / BPJS)"
           :has-data="Boolean(patientForm.name || patientForm.nik || patientForm.bpjs_number)"
           badge="Wajib"
@@ -409,7 +397,7 @@ onMounted(loadAll);
           ]"
           @open="patientGroupPopup = 'identity'"
         />
-        <HisGroupField
+        <AppGroupField
           title="2. Detail Profil Kelahiran & Kontak"
           :has-data="Boolean(patientForm.birth_date || patientForm.phone || patientForm.gender)"
           :items="[
@@ -434,12 +422,12 @@ onMounted(loadAll);
       @close="patientGroupPopup = null"
     >
       <div v-if="patientGroupPopup === 'identity'" class="form-stack">
-        <HisTextField v-model.trim="patientForm.name" label="Nama Lengkap Pasien" placeholder="Sesuai identitas resmi" required />
-        <HisTextField v-model.trim="patientForm.nik" label="NIK KTP (16 Digit)" placeholder="3201..." guide-text="Digunakan untuk verifikasi Kiosk & SatuSehat" />
-        <HisTextField v-model.trim="patientForm.bpjs_number" label="No. Kartu BPJS" placeholder="000..." />
+        <AppTextField v-model.trim="patientForm.name" label="Nama Lengkap Pasien" placeholder="Sesuai identitas resmi" required />
+        <AppTextField v-model.trim="patientForm.nik" label="NIK KTP (16 Digit)" placeholder="3201..." guide-text="Digunakan untuk verifikasi Kiosk & SatuSehat" />
+        <AppTextField v-model.trim="patientForm.bpjs_number" label="No. Kartu BPJS" placeholder="000..." />
       </div>
       <div v-else-if="patientGroupPopup === 'profile'" class="form-stack">
-        <HisSelect
+        <AppSelect
           v-model="patientForm.gender"
           label="Jenis Kelamin"
           :options="[
@@ -447,8 +435,8 @@ onMounted(loadAll);
             { value: 'P', label: 'Perempuan' },
           ]"
         />
-        <HisTextField v-model="patientForm.birth_date" type="date" label="Tanggal Lahir" />
-        <HisTextField v-model.trim="patientForm.phone" type="tel" label="No. HP / WhatsApp" placeholder="0812..." />
+        <AppTextField v-model="patientForm.birth_date" type="date" label="Tanggal Lahir" />
+        <AppTextField v-model.trim="patientForm.phone" type="tel" label="No. HP / WhatsApp" placeholder="0812..." />
       </div>
       <template #footer>
         <button type="button" class="btn-primary" @click="patientGroupPopup = null">Simpan Bagian</button>
@@ -457,19 +445,19 @@ onMounted(loadAll);
 
     <AppModal :open="showEncounterModal" title="Buka Kunjungan Rawat Jalan" @close="showEncounterModal = false">
       <form id="rajal-enc-form" class="form-stack" @submit.prevent="createEncounter">
-        <HisSelect
+        <AppSelect
           v-model="encForm.patient_id"
           label="Pasien (No. RM / Nama)"
           searchable
           :options="patients.map((p) => ({ value: p.id, label: `${p.mrn} — ${p.name}`, subtitle: p.nik || p.bpjs_number || 'Pasien terdaftar' }))"
         />
-        <HisSelect
+        <AppSelect
           v-model="encForm.doctor_schedule_id"
           label="Jadwal Dokter & Ruangan Praktik"
           searchable
           :options="schedulesToday.map((s) => ({ value: s.id, label: `${s.staff?.name} · ${s.unit?.name}`, subtitle: `${s.room?.name || '-'} (${s.start_time}-${s.end_time})` }))"
         />
-        <HisTextField v-model.trim="encForm.chief_complaint" label="Keluhan Awal Pasien" placeholder="Ringkasan keluhan saat registrasi" />
+        <AppTextField v-model.trim="encForm.chief_complaint" label="Keluhan Awal Pasien" placeholder="Ringkasan keluhan saat registrasi" />
       </form>
       <template #footer>
         <button type="button" class="btn-secondary" @click="showEncounterModal = false">Batal</button>
@@ -479,7 +467,7 @@ onMounted(loadAll);
 
     <AppModal :open="Boolean(assessEncounter)" :title="`Asesmen Awal — ${assessEncounter?.encounter_no || ''}`" @close="assessEncounter = null; assessGroupPopup = null">
       <div v-if="assessEncounter" class="form-stack">
-        <HisGroupField
+        <AppGroupField
           title="1. Antropometri & Tekanan Darah"
           :has-data="Boolean(assessForm.height_cm || assessForm.weight_kg || assessForm.systolic_bp)"
           :items="[
@@ -488,7 +476,7 @@ onMounted(loadAll);
           ]"
           @open="assessGroupPopup = 'vitals'"
         />
-        <HisGroupField
+        <AppGroupField
           title="2. Pengamatan Klinis (Nadi, Suhu, SpO₂, Nyeri)"
           :has-data="Boolean(assessForm.heart_rate || assessForm.temperature_c || assessForm.spo2)"
           :items="[
@@ -497,7 +485,7 @@ onMounted(loadAll);
           ]"
           @open="assessGroupPopup = 'biometry'"
         />
-        <HisGroupField
+        <AppGroupField
           title="3. Keluhan Utama, Alergi & Catatan"
           :has-data="Boolean(assessForm.chief_complaint || assessForm.allergies)"
           badge="Wajib"
@@ -530,22 +518,22 @@ onMounted(loadAll);
       @close="assessGroupPopup = null"
     >
       <div v-if="assessGroupPopup === 'vitals'" class="form-stack">
-        <HisTextField v-model="assessForm.height_cm" type="number" step="0.1" label="Tinggi Badan (cm)" placeholder="Contoh: 168" />
-        <HisTextField v-model="assessForm.weight_kg" type="number" step="0.1" label="Berat Badan (kg)" placeholder="Contoh: 64" />
-        <HisTextField v-model="assessForm.systolic_bp" type="number" label="TD Sistol (mmHg)" placeholder="Contoh: 120" />
-        <HisTextField v-model="assessForm.diastolic_bp" type="number" label="TD Diastol (mmHg)" placeholder="Contoh: 80" />
+        <AppTextField v-model="assessForm.height_cm" type="number" step="0.1" label="Tinggi Badan (cm)" placeholder="Contoh: 168" />
+        <AppTextField v-model="assessForm.weight_kg" type="number" step="0.1" label="Berat Badan (kg)" placeholder="Contoh: 64" />
+        <AppTextField v-model="assessForm.systolic_bp" type="number" label="TD Sistol (mmHg)" placeholder="Contoh: 120" />
+        <AppTextField v-model="assessForm.diastolic_bp" type="number" label="TD Diastol (mmHg)" placeholder="Contoh: 80" />
       </div>
       <div v-else-if="assessGroupPopup === 'biometry'" class="form-stack">
-        <HisTextField v-model="assessForm.heart_rate" type="number" label="Nadi (x/mnt)" placeholder="Contoh: 80" />
-        <HisTextField v-model="assessForm.respiratory_rate" type="number" label="Respirasi (x/mnt)" placeholder="Contoh: 18" />
-        <HisTextField v-model="assessForm.temperature_c" type="number" step="0.1" label="Suhu Tubuh (°C)" placeholder="Contoh: 36.6" />
-        <HisTextField v-model="assessForm.spo2" type="number" label="SpO₂ (%)" placeholder="Contoh: 99" />
-        <HisTextField v-model="assessForm.pain_scale" type="number" min="0" max="10" label="Skala Nyeri (0-10)" />
+        <AppTextField v-model="assessForm.heart_rate" type="number" label="Nadi (x/mnt)" placeholder="Contoh: 80" />
+        <AppTextField v-model="assessForm.respiratory_rate" type="number" label="Respirasi (x/mnt)" placeholder="Contoh: 18" />
+        <AppTextField v-model="assessForm.temperature_c" type="number" step="0.1" label="Suhu Tubuh (°C)" placeholder="Contoh: 36.6" />
+        <AppTextField v-model="assessForm.spo2" type="number" label="SpO₂ (%)" placeholder="Contoh: 99" />
+        <AppTextField v-model="assessForm.pain_scale" type="number" min="0" max="10" label="Skala Nyeri (0-10)" />
       </div>
       <div v-else-if="assessGroupPopup === 'complaint'" class="form-stack">
-        <HisTextArea v-model="assessForm.chief_complaint" label="Keluhan Utama" placeholder="Deskripsikan keluhan utama pasien" :rows="2" required />
-        <HisTextField v-model="assessForm.allergies" label="Riwayat Alergi" placeholder="Tidak ada / Obat..." guide-text="Tampil sebagai peringatan merah di Farmasi" />
-        <HisTextArea v-model="assessForm.nursing_notes" label="Catatan Keperawatan" placeholder="Observasi tambahan perawat (opsional)" :rows="2" />
+        <AppTextArea v-model="assessForm.chief_complaint" label="Keluhan Utama" placeholder="Deskripsikan keluhan utama pasien" :rows="2" required />
+        <AppTextField v-model="assessForm.allergies" label="Riwayat Alergi" placeholder="Tidak ada / Obat..." guide-text="Tampil sebagai peringatan merah di Farmasi" />
+        <AppTextArea v-model="assessForm.nursing_notes" label="Catatan Keperawatan" placeholder="Observasi tambahan perawat (opsional)" :rows="2" />
       </div>
       <template #footer>
         <button type="button" class="btn-primary" @click="assessGroupPopup = null">Simpan Bagian</button>
@@ -564,7 +552,7 @@ onMounted(loadAll);
         </div>
         <p v-else class="sub">Asesmen awal belum diisi. {{ requireAssessment ? '(Kebijakan RS mewajibkan asesmen awal sebelum finalisasi SOAP)' : '' }}</p>
 
-        <HisGroupField
+        <AppGroupField
           title="1. Catatan Medis SOAP (S / O / A / P)"
           :has-data="Boolean(soapForm.subjective || soapForm.objective || soapForm.assessment || soapForm.plan)"
           :badge="activeEncounter.soap_note?.is_finalized ? 'Final' : undefined"
@@ -577,7 +565,7 @@ onMounted(loadAll);
           @open="rmeGroupPopup = 'soap'"
         />
 
-        <HisGroupField
+        <AppGroupField
           title="2. Order Tindakan & Penunjang (Lab / Radiologi)"
           :has-data="Boolean(activeEncounter.services?.length)"
           :badge="activeEncounter.services?.length ? `${activeEncounter.services.length} order` : undefined"
@@ -586,7 +574,7 @@ onMounted(loadAll);
           @open="rmeGroupPopup = 'order'"
         />
 
-        <HisGroupField
+        <AppGroupField
           title="3. Resep Obat (Standar & Racikan)"
           :has-data="Boolean(activeEncounter.prescriptions?.length)"
           :badge="activeEncounter.prescriptions?.length ? `${activeEncounter.prescriptions.length} resep` : undefined"
@@ -615,22 +603,22 @@ onMounted(loadAll);
       @close="rmeGroupPopup = null"
     >
       <div v-if="rmeGroupPopup === 'soap'" class="form-stack">
-        <HisTextArea v-model="soapForm.subjective" label="Subjective (S)" placeholder="Anamnesis & keluhan pasien" :rows="2" />
-        <HisTextArea v-model="soapForm.objective" label="Objective (O)" placeholder="Pemeriksaan fisik & tanda vital" :rows="2" />
-        <HisTextArea v-model="soapForm.assessment" label="Assessment (A)" placeholder="Diagnosis kerja / ICD-10" :rows="2" />
-        <HisTextArea v-model="soapForm.plan" label="Plan (P)" placeholder="Rencana terapi, tindakan & edukasi" :rows="2" />
-        <HisCheckbox v-model="soapForm.finalize" label="Finalisasi SOAP & perbarui rekam medis" />
+        <AppTextArea v-model="soapForm.subjective" label="Subjective (S)" placeholder="Anamnesis & keluhan pasien" :rows="2" />
+        <AppTextArea v-model="soapForm.objective" label="Objective (O)" placeholder="Pemeriksaan fisik & tanda vital" :rows="2" />
+        <AppTextArea v-model="soapForm.assessment" label="Assessment (A)" placeholder="Diagnosis kerja / ICD-10" :rows="2" />
+        <AppTextArea v-model="soapForm.plan" label="Plan (P)" placeholder="Rencana terapi, tindakan & edukasi" :rows="2" />
+        <AppCheckbox v-model="soapForm.finalize" label="Finalisasi SOAP & perbarui rekam medis" />
       </div>
 
       <div v-else-if="rmeGroupPopup === 'order'" class="form-stack">
-        <HisSelect
+        <AppSelect
           v-model="serviceOrderForm.service_id"
           label="Pilih Tindakan / Penunjang"
           searchable
           :options="services.map((sv) => ({ value: sv.id, label: `[${sv.category}] ${sv.name}`, subtitle: formatIdr(sv.total_price_idr) }))"
         />
-        <HisTextField v-model.number="serviceOrderForm.qty" type="number" min="1" label="Jumlah Layanan" :clearable="false" />
-        <HisTextField v-model="serviceOrderForm.result_notes" label="Indikasi Klinis" placeholder="Catatan untuk unit pelaksana..." />
+        <AppTextField v-model.number="serviceOrderForm.qty" type="number" min="1" label="Jumlah Layanan" :clearable="false" />
+        <AppTextField v-model="serviceOrderForm.result_notes" label="Indikasi Klinis" placeholder="Catatan untuk unit pelaksana..." />
       </div>
 
       <div v-else-if="rmeGroupPopup === 'rx'" class="form-stack">
@@ -640,30 +628,30 @@ onMounted(loadAll);
         </div>
 
         <template v-if="rxMode === 'standard'">
-          <HisSelect
+          <AppSelect
             v-model="rxItem.item_id"
             label="Pilih Obat / Sediaan"
             searchable
             :options="medicineItems.map((m) => ({ value: m.id, label: m.name, subtitle: `${m.drug_class} · Stok: ${m.stock_qty} ${m.unit_label}` }))"
           />
-          <HisTextField v-model.number="rxItem.qty" type="number" min="1" label="Jumlah (Qty)" :clearable="false" />
-          <HisTextField v-model="rxItem.dosage_instruction" label="Aturan Pakai (Signa)" placeholder="3×1 sesudah makan" />
+          <AppTextField v-model.number="rxItem.qty" type="number" min="1" label="Jumlah (Qty)" :clearable="false" />
+          <AppTextField v-model="rxItem.dosage_instruction" label="Aturan Pakai (Signa)" placeholder="3×1 sesudah makan" />
         </template>
 
         <template v-else>
-          <HisTextField v-model="compoundForm.compound_name" label="Nama Racikan" placeholder="Pulveres Batuk Anak" required />
-          <HisTextField v-model.number="compoundForm.qty" type="number" min="1" label="Jumlah Kemasan" />
-          <HisTextField v-model="compoundForm.compound_unit" label="Satuan Kemasan" placeholder="bungkus / kapsul" />
-          <HisTextField v-model="compoundForm.dosage_instruction" label="Signa Racikan" placeholder="3×1 bungkus" />
+          <AppTextField v-model="compoundForm.compound_name" label="Nama Racikan" placeholder="Pulveres Batuk Anak" required />
+          <AppTextField v-model.number="compoundForm.qty" type="number" min="1" label="Jumlah Kemasan" />
+          <AppTextField v-model="compoundForm.compound_unit" label="Satuan Kemasan" placeholder="bungkus / kapsul" />
+          <AppTextField v-model="compoundForm.dosage_instruction" label="Signa Racikan" placeholder="3×1 bungkus" />
           <div class="divider"></div>
           <div v-for="(ing, idx) in compoundForm.ingredients" :key="idx" class="form-stack" style="padding:10px;border:1px solid var(--border-soft);border-radius:10px">
-            <HisSelect
+            <AppSelect
               v-model="ing.item_id"
               :label="`Bahan Racikan #${idx + 1}`"
               searchable
               :options="medicineItems.map((m) => ({ value: m.id, label: m.name, subtitle: `Stok: ${m.stock_qty} ${m.unit_label}` }))"
             />
-            <HisTextField v-model.number="ing.qty" type="number" min="1" label="Jumlah Bahan" :clearable="false" />
+            <AppTextField v-model.number="ing.qty" type="number" min="1" label="Jumlah Bahan" :clearable="false" />
           </div>
           <button type="button" class="btn-small" style="align-self:flex-start" @click="addCompoundIngredient">+ Tambah Bahan Racikan</button>
         </template>

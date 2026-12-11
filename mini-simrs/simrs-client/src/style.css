@@ -1208,8 +1208,8 @@ main {
   gap: 12px;
 }
 
-.form-stack label:not(.his-label-float):not(.his-box-label):not(.his-field-label):not(.his-check-row),
-.row-bar label:not(.his-label-float):not(.his-box-label):not(.his-field-label):not(.his-check-row) {
+.form-stack label:not(.his-label-float):not(.his-box-label):not(.his-field-label):not(.his-check-row):not(.check-chip):not(.role-access-head):not(.role-access-child-head):not(.role-perm-pill),
+.row-bar label:not(.his-label-float):not(.his-box-label):not(.his-field-label):not(.his-check-row):not(.check-chip) {
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1218,11 +1218,11 @@ main {
   color: var(--ink-secondary);
 }
 
-.form-stack input:not(.his-input):not(.his-raw-input),
+.form-stack input:not(.his-input):not(.his-raw-input):not([type="checkbox"]):not([type="radio"]),
 .form-stack select:not(.his-input),
 .form-stack textarea:not(.his-input),
 .row-bar select:not(.his-input),
-.row-bar input:not(.his-input) {
+.row-bar input:not(.his-input):not([type="checkbox"]):not([type="radio"]) {
   padding: 9px 12px;
   border: 1px solid var(--border-soft);
   border-radius: 10px;
@@ -2835,24 +2835,124 @@ textarea.his-input {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-soft);
+  border-radius: 4px;
+}
+
+.checkbox-grid-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.checkbox-grid-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.checkbox-grid-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.checkbox-grid-count {
+  font: 600 10.5px 'IBM Plex Mono', monospace;
+  color: var(--ink-secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.checkbox-grid-toggle {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--brand-accent);
+  cursor: pointer;
+}
+
+.checkbox-grid-toggle:hover {
+  text-decoration: underline;
 }
 
 .checkbox-grid-items {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
 .check-chip {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
   border: 1px solid var(--border-soft);
-  border-radius: 6px;
-  background: var(--bg-subtle);
-  font-size: 12px;
+  border-radius: 4px;
+  background: var(--bg-surface);
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--ink-primary);
   cursor: pointer;
+  min-width: 0;
+  transition: border-color .15s, background .15s, color .15s;
+}
+
+.check-chip-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.check-chip-meta {
+  font: 600 10.5px 'IBM Plex Mono', monospace;
+  color: var(--ink-muted);
+  flex: 0 0 auto;
+}
+
+.check-chip.is-checked .check-chip-meta,
+.check-chip:has(input:checked) .check-chip-meta {
+  color: #0d9488;
+}
+
+.check-chip:hover {
+  border-color: var(--border-focus);
+  background: #ffffff;
+}
+
+.check-chip.is-checked,
+.check-chip:has(input:checked) {
+  background: #eef6fc;
+  border-color: var(--brand-navy);
+  color: var(--brand-navy);
+  box-shadow: 0 1px 2px rgba(24, 56, 79, .06);
+}
+
+.check-chip input[type="checkbox"] {
+  accent-color: var(--brand-navy);
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+
+.check-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

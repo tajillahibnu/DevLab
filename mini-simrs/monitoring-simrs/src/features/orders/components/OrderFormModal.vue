@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue';
-import { AppFormModal, HisSelect, HisTextField } from '@/components/ui';
+import { AppFormModal, AppSelect, AppTextField } from '@/components/ui';
 import { apiFetch, formatIdr } from '@/lib/api';
 
 const props = defineProps<{
@@ -75,19 +75,19 @@ async function submit() {
     @close="emit('close')"
     @submit="submit"
   >
-    <HisSelect
+    <AppSelect
       v-model="form.installation_id"
       label="Instalasi Klien"
       searchable
       :options="installations.map((inst) => ({ value: inst.id, label: `${inst.organization?.name} · ${inst.name}`, subtitle: inst.connectivity_mode }))"
     />
-    <HisSelect
+    <AppSelect
       v-model="form.package_id"
       label="Paket Layanan"
       searchable
       :options="packages.map((pkg) => ({ value: pkg.id, label: `${pkg.code} — ${pkg.name}`, subtitle: formatIdr(pkg.price_idr) }))"
     />
-    <HisTextField v-model.trim="form.payment_reference" label="Referensi Pembayaran" placeholder="No. Bukti Transfer / VA" />
-    <HisTextField v-model.trim="form.payment_notes" label="Catatan Pembayaran" placeholder="Keterangan transfer" />
+    <AppTextField v-model.trim="form.payment_reference" label="Referensi Pembayaran" placeholder="No. Bukti Transfer / VA" />
+    <AppTextField v-model.trim="form.payment_notes" label="Catatan Pembayaran" placeholder="Keterangan transfer" />
   </AppFormModal>
 </template>

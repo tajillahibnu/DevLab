@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { CreditCard, Plus, Printer, RefreshCw, Search, ShieldCheck, Wallet } from 'lucide-vue-next';
-import { AppModal, HisGroupField, HisSelect, HisTextField } from '@/components/ui';
+import { AppModal, AppGroupField, AppSelect, AppTextField } from '@/components/ui';
 import { apiFetch, executePrint, formatIdr } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
@@ -263,7 +263,7 @@ onMounted(loadAll);
 
     <AppModal :open="showGenModal" title="Generate Tagihan Kunjungan" @close="showGenModal = false; billingGroupPopup = null">
       <div class="form-stack">
-        <HisGroupField
+        <AppGroupField
           title="1. Kunjungan Pasien"
           :has-data="Boolean(genForm.encounter_id)"
           badge="Wajib"
@@ -272,7 +272,7 @@ onMounted(loadAll);
           ]"
           @open="billingGroupPopup = 'encounter'"
         />
-        <HisGroupField
+        <AppGroupField
           title="2. Penjamin / Asuransi & Skema Klaim"
           :has-data="Boolean(genForm.insurer_id)"
           :items="[
@@ -281,7 +281,7 @@ onMounted(loadAll);
           ]"
           @open="billingGroupPopup = 'insurance'"
         />
-        <HisGroupField
+        <AppGroupField
           title="3. Jasa Konsultasi & Diskon (Opsional)"
           :has-data="Boolean(genForm.consultation_fee_idr || genForm.discount_idr)"
           :items="[
@@ -312,7 +312,7 @@ onMounted(loadAll);
       @close="billingGroupPopup = null"
     >
       <div v-if="billingGroupPopup === 'encounter'" class="form-stack">
-        <HisSelect
+        <AppSelect
           v-model="genForm.encounter_id"
           label="Kunjungan Pasien"
           searchable
@@ -320,7 +320,7 @@ onMounted(loadAll);
         />
       </div>
       <div v-else-if="billingGroupPopup === 'insurance'" class="form-stack">
-        <HisSelect
+        <AppSelect
           v-model="genForm.insurer_id"
           label="Penjamin / Asuransi"
           placeholder="Umum / Pribadi"
@@ -329,7 +329,7 @@ onMounted(loadAll);
           @select="syncDefaultClaimType"
           @clear="syncDefaultClaimType"
         />
-        <HisSelect
+        <AppSelect
           v-if="genForm.insurer_id"
           v-model="genForm.insurance_claim_type"
           label="Tipe Klaim"
@@ -338,11 +338,11 @@ onMounted(loadAll);
             { value: 'reimburse', label: 'Reimburse (Kwitansi Klaim)' },
           ]"
         />
-        <HisTextField v-if="genForm.insurer_id" v-model.trim="genForm.insurance_policy_no" label="Nomor Polis" placeholder="No. kartu / polis asuransi" />
+        <AppTextField v-if="genForm.insurer_id" v-model.trim="genForm.insurance_policy_no" label="Nomor Polis" placeholder="No. kartu / polis asuransi" />
       </div>
       <div v-else-if="billingGroupPopup === 'fee'" class="form-stack">
-        <HisTextField v-model.number="genForm.consultation_fee_idr" type="number" min="0" label="Jasa Konsultasi Tambahan (IDR)" />
-        <HisTextField v-model.number="genForm.discount_idr" type="number" min="0" label="Diskon (IDR)" />
+        <AppTextField v-model.number="genForm.consultation_fee_idr" type="number" min="0" label="Jasa Konsultasi Tambahan (IDR)" />
+        <AppTextField v-model.number="genForm.discount_idr" type="number" min="0" label="Diskon (IDR)" />
       </div>
       <template #footer>
         <button type="button" class="btn-primary" @click="billingGroupPopup = null">Simpan Bagian</button>
@@ -351,9 +351,9 @@ onMounted(loadAll);
 
     <AppModal :open="showInsurerModal" title="Tambah Master Penjamin / Asuransi" @close="showInsurerModal = false">
       <form id="bill-insurer-form" class="form-stack" @submit.prevent="createInsurer">
-        <HisTextField v-model.trim="insurerForm.code" label="Kode Penjamin" placeholder="INS-01" required />
-        <HisTextField v-model.trim="insurerForm.name" label="Nama Penjamin" placeholder="BPJS / Asuransi Swasta" required />
-        <HisSelect
+        <AppTextField v-model.trim="insurerForm.code" label="Kode Penjamin" placeholder="INS-01" required />
+        <AppTextField v-model.trim="insurerForm.name" label="Nama Penjamin" placeholder="BPJS / Asuransi Swasta" required />
+        <AppSelect
           v-model="insurerForm.default_claim_type"
           label="Tipe Klaim Default"
           :options="[
@@ -361,7 +361,7 @@ onMounted(loadAll);
             { value: 'reimburse', label: 'Reimburse' },
           ]"
         />
-        <HisSelect
+        <AppSelect
           v-model="insurerForm.coverage_mode"
           label="Mode Tanggungan"
           :options="[
@@ -370,7 +370,7 @@ onMounted(loadAll);
             { value: 'fixed_cap', label: 'Maksimal Plafon (IDR)' },
           ]"
         />
-        <HisTextField v-model.number="insurerForm.coverage_value" type="number" min="0" label="Nilai (% atau IDR)" required />
+        <AppTextField v-model.number="insurerForm.coverage_value" type="number" min="0" label="Nilai (% atau IDR)" required />
       </form>
       <template #footer>
         <button type="button" class="btn-secondary" @click="showInsurerModal = false">Batal</button>
@@ -381,8 +381,8 @@ onMounted(loadAll);
     <AppModal :open="Boolean(payingInvoice)" title="Catat Pembayaran Pasien" @close="payingInvoice = null">
       <form id="bill-pay-form" class="form-stack" @submit.prevent="submitPayment" v-if="payingInvoice">
         <p class="sub">Invoice: <code>{{ payingInvoice.invoice_no }}</code> · Sisa tagihan pasien: <strong>{{ formatIdr(payingInvoice.patient_payable_idr - payingInvoice.paid_idr) }}</strong></p>
-        <HisTextField v-model.number="payForm.amount" type="number" min="1" label="Nominal Dibayar (IDR)" required />
-        <HisSelect
+        <AppTextField v-model.number="payForm.amount" type="number" min="1" label="Nominal Dibayar (IDR)" required />
+        <AppSelect
           v-model="payForm.payment_method"
           label="Metode Pembayaran"
           :options="[
@@ -392,7 +392,7 @@ onMounted(loadAll);
             { value: 'debit', label: 'Kartu Debit' },
           ]"
         />
-        <HisTextField v-model.trim="payForm.reference_no" label="No. Referensi (Opsional)" placeholder="No. trace EDC / transfer" />
+        <AppTextField v-model.trim="payForm.reference_no" label="No. Referensi (Opsional)" placeholder="No. trace EDC / transfer" />
       </form>
       <template #footer>
         <button type="button" class="btn-secondary" @click="payingInvoice = null">Batal</button>

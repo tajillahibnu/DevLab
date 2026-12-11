@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { CheckCircle2, ClipboardCheck, Pill, Printer, RefreshCw, Search } from 'lucide-vue-next';
-import { AppModal, HisCheckbox, HisTextField } from '@/components/ui';
+import { AppModal, AppCheckbox, AppTextField } from '@/components/ui';
 import { apiFetch, executePrint, formatIdr, hasPermission } from '@/lib/api';
 import { useHeaderSearch } from '@/lib/headerSearch';
 
@@ -155,13 +155,13 @@ onMounted(loadAll);
         <div v-if="verifyingRx.encounter?.initial_assessment?.allergies" class="alert-err">
           PERINGATAN ALERGI PASIEN: {{ verifyingRx.encounter.initial_assessment.allergies }}
         </div>
-        <HisCheckbox v-model="verifyForm.benar_pasien" label="Benar Pasien (Permenkes 72/2016)" />
-        <HisCheckbox v-model="verifyForm.benar_obat" label="Benar Obat & Kekuatan" />
-        <HisCheckbox v-model="verifyForm.benar_dosis" label="Benar Dosis" />
-        <HisCheckbox v-model="verifyForm.benar_rute" label="Benar Rute Pemberian" />
-        <HisCheckbox v-model="verifyForm.benar_waktu" label="Benar Waktu / Frekuensi" />
-        <HisCheckbox v-model="verifyForm.bebas_alergi_interaksi" label="Bebas Alergi & Interaksi" />
-        <HisTextField v-model="verifyForm.notes" label="Catatan Apoteker" placeholder="Instruksi konseling obat (opsional)" />
+        <AppCheckbox v-model="verifyForm.benar_pasien" label="Benar Pasien (Permenkes 72/2016)" />
+        <AppCheckbox v-model="verifyForm.benar_obat" label="Benar Obat & Kekuatan" />
+        <AppCheckbox v-model="verifyForm.benar_dosis" label="Benar Dosis" />
+        <AppCheckbox v-model="verifyForm.benar_rute" label="Benar Rute Pemberian" />
+        <AppCheckbox v-model="verifyForm.benar_waktu" label="Benar Waktu / Frekuensi" />
+        <AppCheckbox v-model="verifyForm.bebas_alergi_interaksi" label="Bebas Alergi & Interaksi" />
+        <AppTextField v-model="verifyForm.notes" label="Catatan Apoteker" placeholder="Instruksi konseling obat (opsional)" />
       </form>
       <template #footer>
         <button type="button" class="btn-secondary" @click="verifyingRx = null">Batal</button>

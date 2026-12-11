@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
-import { AppFormModal, HisGroupField, HisSelect, HisTextArea } from '@/components/ui';
+import { AppFormModal, AppGroupField, AppSelect, AppTextArea } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 
 const props = defineProps<{
@@ -89,7 +89,7 @@ async function submit() {
     @close="emit('close')"
     @submit="submit"
   >
-    <HisGroupField
+    <AppGroupField
       title="1. Order Terverifikasi & Jalur Aktivasi"
       badge="Wajib"
       initial-mode="edit"
@@ -98,7 +98,7 @@ async function submit() {
         { label: 'Jalur Aktivasi', value: form.channel === 'offline_secret' ? 'Secret Data Offline (.lic)' : 'Link / Token Claim Online' },
       ]"
     >
-      <HisSelect
+      <AppSelect
         v-model="form.order_id"
         label="Order Terverifikasi"
         placeholder="Belum ada order terverifikasi"
@@ -106,7 +106,7 @@ async function submit() {
         :options="verifiedOrders.map((ord) => ({ value: ord.id, label: `${ord.order_number} · ${ord.organization?.name}`, subtitle: `${ord.installation?.name} (${ord.installation?.connectivity_mode}) — ${ord.package?.name}` }))"
         @select="syncChannelDefault"
       />
-      <HisSelect
+      <AppSelect
         v-model="form.channel"
         label="Jalur Aktivasi"
         :options="[
@@ -114,9 +114,9 @@ async function submit() {
           { value: 'online_link', label: 'Link / Token Claim Online', subtitle: 'Sinkronisasi internet', disabled: selectedOrder?.installation?.connectivity_mode === 'offline' },
         ]"
       />
-    </HisGroupField>
+    </AppGroupField>
 
-    <HisGroupField
+    <AppGroupField
       title="2. Request Code & Penanganan Saldo Sisa"
       :badge="requiresBalanceNote ? 'Wajib' : undefined"
       :initial-mode="requiresBalanceNote ? 'edit' : 'view'"
@@ -125,7 +125,7 @@ async function submit() {
         { label: 'Catatan Saldo Sisa', value: form.remaining_balance_handling_note || '-' },
       ]"
     >
-      <HisTextArea
+      <AppTextArea
         v-model.trim="form.request_code_raw"
         label="Request Code dari simrs-client (Opsional)"
         placeholder="Tempel request code Base64URL/JSON dari server RS jika ada"
@@ -135,7 +135,7 @@ async function submit() {
         <span v-if="requiresBalanceNote" class="req-badge" style="margin-left:0;margin-bottom:4px;display:inline-block">
           WAJIB — Sisa saldo saat ini: {{ selectedOrder?.installation?.current_balance }}
         </span>
-        <HisTextArea
+        <AppTextArea
           v-model.trim="form.remaining_balance_handling_note"
           label="Catatan Penanganan Saldo Sisa"
           placeholder="Contoh: Sisa saldo dihapus & diselesaikan manual via potongan invoice / kompensasi finance."
@@ -143,6 +143,6 @@ async function submit() {
           :required="requiresBalanceNote"
         />
       </div>
-    </HisGroupField>
+    </AppGroupField>
   </AppFormModal>
 </template>
