@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { CreditCard, Plus, Printer, RefreshCw, Search, ShieldCheck, Wallet } from 'lucide-vue-next';
-import { AppModal, AppGroupField, AppSelect, AppTextField } from '@/components/ui';
+import { AppDataTable, AppModal, AppGroupField, AppSelect, AppTabs, AppTextField } from '@/components/ui';
 import { apiFetch, executePrint, formatIdr } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
@@ -207,10 +207,14 @@ onMounted(loadAll);
     <p v-if="notice" class="alert-ok">{{ notice }}</p>
 
     <div class="toolbar-row">
-      <div class="tab-bar">
-        <button type="button" :class="{ active: activeTab === 'invoices' }" @click="activeTab = 'invoices'">Tagihan & Kasir</button>
-        <button type="button" :class="{ active: activeTab === 'insurers' }" @click="activeTab = 'insurers'">Master Asuransi / Penjamin</button>
-      </div>
+      <AppTabs
+        v-model="activeTab"
+        :items="[
+          { value: 'invoices', label: 'Tagihan & Kasir', count: filteredInvoices.length },
+          { value: 'insurers', label: 'Master Asuransi / Penjamin', count: insurers.length },
+        ]"
+        aria-label="Tab Billing & Asuransi"
+      />
       <div class="row-actions">
         <div class="search-wrap"><Search :size="15" color="#7A94A6" /><input v-model.trim="searchQuery" placeholder="Cari invoice, pasien, penjamin..." /></div>
         <button type="button" class="btn-secondary" @click="loadAll"><RefreshCw :size="14" /> Refresh</button>
@@ -219,47 +223,69 @@ onMounted(loadAll);
       </div>
     </div>
 
-    <div v-if="activeTab === 'invoices'" class="card">
-      <div class="card-head"><h3>Daftar Tagihan & Klaim Asuransi ({{ filteredInvoices.length }})</h3></div>
-      <table class="tbl">
-        <thead><tr><th>Invoice</th><th>Pasien & Skema</th><th>Total</th><th>Porsi Asuransi vs Pasien</th><th>Status</th><th>Aksi</th></tr></thead>
-        <tbody>
-          <tr v-for="inv in filteredInvoices" :key="inv.id">
-            <td><code>{{ inv.invoice_no }}</code></td>
-            <td><strong>{{ inv.patient?.name }}</strong><div class="sub">{{ inv.insurer?.name || 'Umum' }} · {{ inv.insurance_claim_type }}</div></td>
-            <td class="mono-num"><strong>{{ formatIdr(inv.total_idr) }}</strong></td>
-            <td class="mono-num">
-              <div v-if="inv.insurer_covered_idr > 0">Asuransi: {{ formatIdr(inv.insurer_covered_idr) }}</div>
-              <div>Pasien: {{ formatIdr(inv.patient_payable_idr) }} (Bayar: {{ formatIdr(inv.paid_idr) }})</div>
-            </td>
-            <td>
-              <span class="pill-badge" :data-tone="inv.status === 'paid' ? 'mint' : (inv.status === 'partial' ? 'yellow' : 'peach')">{{ inv.status }}</span>
-              <div class="sub" v-if="inv.insurance_claim_status !== 'none'">Klaim: {{ inv.insurance_claim_status }}</div>
-            </td>
-            <td class="row-actions">
-              <button v-if="inv.status !== 'paid'" type="button" class="btn-small" @click="openPayModal(inv)">{{ allowPartial ? 'Bayar / Cicil' : 'Lunasi' }}</button>
-              <button v-if="inv.insurance_claim_status === 'pending_claim'" type="button" class="btn-small" @click="settleClaim(inv)">Settle Klaim</button>
-              <button type="button" class="btn-small" @click="printReceipt(inv)"><Printer :size="12" /> Kwitansi</button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <AppDataTable
+      v-if="activeTab === 'invoices'"
+      title="Daftar Tagihan & Klaim Asuransi"
+      :badge="`${filteredInvoices.length} Invoice`"
+      :is-empty="filteredInvoices.length === 0"
+      empty-text="Belum ada tagihan atau klaim asuransi."
+      :shown-count="filteredInvoices.length"
+      :total-count="invoices.length"
+      item-label="invoice"
+    >
+      <template #head-actions>
+        <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+      </template>
+      <template #head>
+        <tr><th>Invoice</th><th>Pasien &amp; Skema</th><th>Total</th><th>Porsi Asuransi vs Pasien</th><th>Status</th><th>Aksi</th></tr>
+      </template>
+      <template #body>
+        <tr v-for="inv in filteredInvoices" :key="inv.id">
+          <td><code>{{ inv.invoice_no }}</code></td>
+          <td><strong>{{ inv.patient?.name }}</strong><div class="sub">{{ inv.insurer?.name || 'Umum' }} · {{ inv.insurance_claim_type }}</div></td>
+          <td class="mono-num"><strong>{{ formatIdr(inv.total_idr) }}</strong></td>
+          <td class="mono-num">
+            <div v-if="inv.insurer_covered_idr > 0">Asuransi: {{ formatIdr(inv.insurer_covered_idr) }}</div>
+            <div>Pasien: {{ formatIdr(inv.patient_payable_idr) }} (Bayar: {{ formatIdr(inv.paid_idr) }})</div>
+          </td>
+          <td>
+            <span class="pill-badge" :data-tone="inv.status === 'paid' ? 'mint' : (inv.status === 'partial' ? 'yellow' : 'peach')">{{ inv.status }}</span>
+            <div class="sub" v-if="inv.insurance_claim_status !== 'none'">Klaim: {{ inv.insurance_claim_status }}</div>
+          </td>
+          <td class="row-actions">
+            <button v-if="inv.status !== 'paid'" type="button" class="btn-small" @click="openPayModal(inv)">{{ allowPartial ? 'Bayar / Cicil' : 'Lunasi' }}</button>
+            <button v-if="inv.insurance_claim_status === 'pending_claim'" type="button" class="btn-small" @click="settleClaim(inv)">Settle Klaim</button>
+            <button type="button" class="btn-small" @click="printReceipt(inv)"><Printer :size="12" /> Kwitansi</button>
+          </td>
+        </tr>
+      </template>
+    </AppDataTable>
 
-    <div v-else class="card">
-      <div class="card-head"><h3>Master Penjamin & Asuransi ({{ insurers.length }})</h3></div>
-      <table class="tbl">
-        <thead><tr><th>Kode & Nama</th><th>Tipe</th><th>Skema Default</th><th>Tanggungan</th></tr></thead>
-        <tbody>
-          <tr v-for="ins in insurers" :key="ins.id">
-            <td><code>{{ ins.code }}</code> · <strong>{{ ins.name }}</strong></td>
-            <td>{{ ins.insurer_type }}</td>
-            <td><span class="pill-badge" :data-tone="ins.default_claim_type === 'direct_deduct' ? 'blue' : 'lavender'">{{ ins.default_claim_type }}</span></td>
-            <td class="mono-num">{{ ins.coverage_mode }} ({{ ins.coverage_value }})</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <AppDataTable
+      v-else
+      title="Master Penjamin & Asuransi"
+      :badge="`${insurers.length} Penjamin`"
+      :is-empty="insurers.length === 0"
+      empty-text="Belum ada master penjamin / asuransi."
+      :shown-count="insurers.length"
+      :total-count="insurers.length"
+      item-label="penjamin"
+    >
+      <template #head-actions>
+        <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+      </template>
+      <template #head>
+        <tr><th>Kode &amp; Nama</th><th>Tipe</th><th>Skema Default</th><th>Tanggungan</th></tr>
+      </template>
+      <template #body>
+        <tr v-for="ins in insurers" :key="ins.id">
+          <td><code>{{ ins.code }}</code> · <strong>{{ ins.name }}</strong></td>
+          <td>{{ ins.insurer_type }}</td>
+          <td><span class="pill-badge" :data-tone="ins.default_claim_type === 'direct_deduct' ? 'blue' : 'lavender'">{{ ins.default_claim_type }}</span></td>
+          <td class="mono-num">{{ ins.coverage_mode }} ({{ ins.coverage_value }})</td>
+        </tr>
+      </template>
+    </AppDataTable>
 
     <AppModal :open="showGenModal" title="Generate Tagihan Kunjungan" @close="showGenModal = false; billingGroupPopup = null">
       <div class="form-stack">

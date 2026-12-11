@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 
 export interface AppButtonProps {
-  variant?: 'primary' | 'secondary' | 'pastel' | 'danger' | 'danger-solid' | 'ghost';
+  variant?: 'primary' | 'save' | 'secondary' | 'pastel' | 'danger' | 'danger-solid' | 'ghost';
   size?: 'sm' | 'md' | 'lg';
   type?: 'button' | 'submit' | 'reset';
   disabled?: boolean;

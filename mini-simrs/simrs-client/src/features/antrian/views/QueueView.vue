@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { CalendarCheck, CalendarClock, Plus, Printer, RefreshCw, Search, Ticket, Users } from 'lucide-vue-next';
-import { AppModal, AppSelect, AppTextField } from '@/components/ui';
+import { AppDataTable, AppModal, AppSelect, AppTabs, AppTextField } from '@/components/ui';
 import { apiFetch, executePrint } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
@@ -188,53 +188,79 @@ onMounted(loadAll);
     <p v-if="notice" class="alert-ok">{{ notice }}</p>
 
     <div class="toolbar-row">
-      <div class="tab-bar">
-        <button type="button" :class="{ active: activeTab === 'queues' }" @click="activeTab = 'queues'">Antrean Hari Ini</button>
-        <button type="button" :class="{ active: activeTab === 'reservations' }" @click="activeTab = 'reservations'">Reservasi & Tenggang</button>
-      </div>
+      <AppTabs
+        v-model="activeTab"
+        :items="[
+          { value: 'queues', label: 'Antrean Hari Ini', count: filteredQueues.length },
+          { value: 'reservations', label: 'Reservasi & Tenggang', count: reservations.length },
+        ]"
+        aria-label="Tab Antrean & Reservasi"
+      />
       <div class="row-actions">
         <div class="search-wrap"><Search :size="15" color="#7A94A6" /><input v-model.trim="searchQuery" placeholder="Cari nomor, pasien, dokter..." /></div>
         <button type="button" class="btn-secondary" @click="loadAll"><RefreshCw :size="14" /> Refresh</button>
       </div>
     </div>
 
-    <div v-if="activeTab === 'queues'" class="card">
-      <div class="card-head"><h3>Antrean Aktif ({{ filteredQueues.length }})</h3></div>
-      <table class="tbl">
-        <thead><tr><th>Nomor & Sumber</th><th>Saluran</th><th>Dokter & Ruang</th><th>Pasien</th><th>Status</th><th>Aksi</th></tr></thead>
-        <tbody>
-          <tr v-for="q in filteredQueues" :key="q.id">
-            <td><strong class="mono-num">{{ q.queue_number }}</strong><div class="sub">{{ q.source }}</div></td>
-            <td>{{ q.channel?.name || q.unit?.name }}</td>
-            <td>{{ q.doctor?.name || '-' }}<div class="sub">{{ q.room?.name || '' }}</div></td>
-            <td>{{ q.patient?.name || 'Umum' }}</td>
-            <td><span class="pill-badge" :data-tone="q.status === 'waiting' ? 'yellow' : (q.status === 'done' ? 'mint' : 'blue')">{{ q.status }}</span></td>
-            <td class="row-actions">
-              <button type="button" class="btn-small" @click="setStatus(q, 'called')">Panggil</button>
-              <button type="button" class="btn-small" @click="setStatus(q, 'serving')">Layani</button>
-              <button type="button" class="btn-small" @click="setStatus(q, 'done')">Selesai</button>
-              <button type="button" class="btn-small" @click="printTicket(q)"><Printer :size="12" /> Tiket</button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <AppDataTable
+      v-if="activeTab === 'queues'"
+      title="Antrean Aktif"
+      :badge="`${filteredQueues.length} Antrean`"
+      :is-empty="filteredQueues.length === 0"
+      empty-text="Belum ada antrean aktif hari ini."
+      :shown-count="filteredQueues.length"
+      :total-count="queues.length"
+      item-label="antrean"
+    >
+      <template #head-actions>
+        <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+      </template>
+      <template #head>
+        <tr><th>Nomor &amp; Sumber</th><th>Saluran</th><th>Dokter &amp; Ruang</th><th>Pasien</th><th>Status</th><th>Aksi</th></tr>
+      </template>
+      <template #body>
+        <tr v-for="q in filteredQueues" :key="q.id">
+          <td><strong class="mono-num">{{ q.queue_number }}</strong><div class="sub">{{ q.source }}</div></td>
+          <td>{{ q.channel?.name || q.unit?.name }}</td>
+          <td>{{ q.doctor?.name || '-' }}<div class="sub">{{ q.room?.name || '' }}</div></td>
+          <td>{{ q.patient?.name || 'Umum' }}</td>
+          <td><span class="pill-badge" :data-tone="q.status === 'waiting' ? 'yellow' : (q.status === 'done' ? 'mint' : 'blue')">{{ q.status }}</span></td>
+          <td class="row-actions">
+            <button type="button" class="btn-small" @click="setStatus(q, 'called')">Panggil</button>
+            <button type="button" class="btn-small" @click="setStatus(q, 'serving')">Layani</button>
+            <button type="button" class="btn-small" @click="setStatus(q, 'done')">Selesai</button>
+            <button type="button" class="btn-small" @click="printTicket(q)"><Printer :size="12" /> Tiket</button>
+          </td>
+        </tr>
+      </template>
+    </AppDataTable>
 
-    <div v-else class="card">
-      <div class="card-head"><h3>Daftar Reservasi Hari Ini ({{ reservations.length }})</h3></div>
-      <table class="tbl">
-        <thead><tr><th>Kode & Pasien</th><th>Dokter & Ruang</th><th>Slot & Tenggang</th><th>Status</th><th>Aksi</th></tr></thead>
-        <tbody>
-          <tr v-for="r in reservations" :key="r.id">
-            <td><code>{{ r.reservation_code }}</code><div class="sub">{{ r.patient?.mrn }} · {{ r.patient?.name }}</div></td>
-            <td>{{ r.doctor?.name }}<div class="sub">{{ r.room?.name || r.unit?.name }}</div></td>
-            <td class="mono-num">{{ r.slot_time }}<div class="sub">Deadline: {{ new Date(r.checkin_deadline_at).toLocaleTimeString('id-ID') }}</div></td>
-            <td><span class="pill-badge" :data-tone="r.status === 'checked_in' ? 'mint' : (r.status === 'expired' ? 'pink' : 'yellow')">{{ r.status }}</span></td>
-            <td><button v-if="r.status === 'booked'" type="button" class="btn-small" @click="checkInRes(r)">Check-in</button></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <AppDataTable
+      v-else
+      title="Daftar Reservasi Hari Ini"
+      :badge="`${reservations.length} Reservasi`"
+      :is-empty="reservations.length === 0"
+      empty-text="Belum ada reservasi kunjungan hari ini."
+      :shown-count="reservations.length"
+      :total-count="reservations.length"
+      item-label="reservasi"
+    >
+      <template #head-actions>
+        <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+      </template>
+      <template #head>
+        <tr><th>Kode &amp; Pasien</th><th>Dokter &amp; Ruang</th><th>Slot &amp; Tenggang</th><th>Status</th><th>Aksi</th></tr>
+      </template>
+      <template #body>
+        <tr v-for="r in reservations" :key="r.id">
+          <td><code>{{ r.reservation_code }}</code><div class="sub">{{ r.patient?.mrn }} · {{ r.patient?.name }}</div></td>
+          <td>{{ r.doctor?.name }}<div class="sub">{{ r.room?.name || r.unit?.name }}</div></td>
+          <td class="mono-num">{{ r.slot_time }}<div class="sub">Deadline: {{ new Date(r.checkin_deadline_at).toLocaleTimeString('id-ID') }}</div></td>
+          <td><span class="pill-badge" :data-tone="r.status === 'checked_in' ? 'mint' : (r.status === 'expired' ? 'pink' : 'yellow')">{{ r.status }}</span></td>
+          <td><button v-if="r.status === 'booked'" type="button" class="btn-small" @click="checkInRes(r)">Check-in</button></td>
+        </tr>
+      </template>
+    </AppDataTable>
 
     <AppModal :open="showQueueModal" title="Ambil Nomor Antrean" @close="showQueueModal = false">
       <form id="q-take-form" class="form-stack" @submit.prevent="takeQueue">

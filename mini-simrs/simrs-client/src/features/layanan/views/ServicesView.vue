@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { Activity, CheckCircle2, ClipboardList, FlaskConical, Plus, RefreshCw, Search } from 'lucide-vue-next';
-import { AppModal, AppGroupField, AppSelect, AppTextArea, AppTextField } from '@/components/ui';
+import { AppDataTable, AppModal, AppGroupField, AppSelect, AppTabs, AppTextArea, AppTextField } from '@/components/ui';
 import { apiFetch, formatIdr, hasPermission } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
@@ -143,10 +143,14 @@ onMounted(loadAll);
     <p v-if="notice" class="alert-ok">{{ notice }}</p>
 
     <div class="toolbar-row">
-      <div class="tab-bar">
-        <button type="button" :class="{ active: activeTab === 'orders' }" @click="activeTab = 'orders'">Worklist Penunjang & Tindakan</button>
-        <button type="button" :class="{ active: activeTab === 'catalog' }" @click="activeTab = 'catalog'">Master Tarif Layanan</button>
-      </div>
+      <AppTabs
+        v-model="activeTab"
+        :items="[
+          { value: 'orders', label: 'Worklist Penunjang & Tindakan', count: orders.length },
+          { value: 'catalog', label: 'Master Tarif Layanan', count: services.length },
+        ]"
+        aria-label="Tab Master Layanan"
+      />
       <div class="row-actions">
         <div class="search-wrap"><Search :size="15" color="#7A94A6" /><input v-model.trim="searchQuery" placeholder="Cari layanan..." /></div>
         <button type="button" class="btn-secondary" @click="loadAll"><RefreshCw :size="14" /> Refresh</button>
@@ -154,42 +158,64 @@ onMounted(loadAll);
       </div>
     </div>
 
-    <div v-if="activeTab === 'orders'" class="card">
-      <div class="card-head"><h3>Worklist Order Penunjang ({{ orders.length }})</h3></div>
-      <table class="tbl">
-        <thead><tr><th>Pasien & Kunjungan</th><th>Layanan</th><th>Antrean</th><th>Status & Hasil</th><th>Aksi</th></tr></thead>
-        <tbody>
-          <tr v-for="o in orders" :key="o.id">
-            <td><strong>{{ o.encounter?.patient?.name }}</strong><div class="sub mono-num">{{ o.encounter?.patient?.mrn }} · {{ o.encounter?.encounter_no }}</div></td>
-            <td>{{ o.service?.name }} (×{{ o.qty }})<div class="sub mono-num">{{ formatIdr(o.line_total_idr) }}</div></td>
-            <td><span v-if="o.supporting_queue" class="pill-badge" data-tone="blue">{{ o.supporting_queue.queue_number }}</span><span v-else>-</span></td>
-            <td><span class="pill-badge" :data-tone="o.status === 'completed' ? 'mint' : 'yellow'">{{ o.status }}</span><div class="sub">{{ o.result_notes || '-' }}</div></td>
-            <td>
-              <button v-if="o.status !== 'completed' && hasPermission('rajal.soap')" type="button" class="btn-small" @click="openComplete(o)">
-                Input Hasil
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <AppDataTable
+      v-if="activeTab === 'orders'"
+      title="Worklist Order Penunjang"
+      :badge="`${orders.length} Order`"
+      :is-empty="orders.length === 0"
+      empty-text="Belum ada order layanan penunjang."
+      :shown-count="orders.length"
+      :total-count="orders.length"
+      item-label="order"
+    >
+      <template #head-actions>
+        <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+      </template>
+      <template #head>
+        <tr><th>Pasien &amp; Kunjungan</th><th>Layanan</th><th>Antrean</th><th>Status &amp; Hasil</th><th>Aksi</th></tr>
+      </template>
+      <template #body>
+        <tr v-for="o in orders" :key="o.id">
+          <td><strong>{{ o.encounter?.patient?.name }}</strong><div class="sub mono-num">{{ o.encounter?.patient?.mrn }} · {{ o.encounter?.encounter_no }}</div></td>
+          <td>{{ o.service?.name }} (×{{ o.qty }})<div class="sub mono-num">{{ formatIdr(o.line_total_idr) }}</div></td>
+          <td><span v-if="o.supporting_queue" class="pill-badge" data-tone="blue">{{ o.supporting_queue.queue_number }}</span><span v-else>-</span></td>
+          <td><span class="pill-badge" :data-tone="o.status === 'completed' ? 'mint' : 'yellow'">{{ o.status }}</span><div class="sub">{{ o.result_notes || '-' }}</div></td>
+          <td>
+            <button v-if="o.status !== 'completed' && hasPermission('rajal.soap')" type="button" class="btn-small" @click="openComplete(o)">
+              Input Hasil
+            </button>
+          </td>
+        </tr>
+      </template>
+    </AppDataTable>
 
-    <div v-else class="card">
-      <div class="card-head"><h3>Master Tarif Layanan ({{ filteredServices.length }})</h3></div>
-      <table class="tbl">
-        <thead><tr><th>Kode & Nama</th><th>Kategori</th><th>Unit</th><th>Jasa Sarana</th><th>Jasa Medis</th><th>Tarif Total</th></tr></thead>
-        <tbody>
-          <tr v-for="s in filteredServices" :key="s.id">
-            <td><code>{{ s.code }}</code> · <strong>{{ s.name }}</strong></td>
-            <td><span class="pill-badge" data-tone="peach">{{ s.category }}</span></td>
-            <td>{{ s.unit?.name || '-' }}</td>
-            <td class="mono-num">{{ formatIdr(s.facility_fee_idr) }}</td>
-            <td class="mono-num">{{ formatIdr(s.doctor_fee_idr) }}</td>
-            <td class="mono-num"><strong>{{ formatIdr(s.total_price_idr) }}</strong></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <AppDataTable
+      v-else
+      title="Master Tarif Layanan"
+      :badge="`${filteredServices.length} Layanan`"
+      :is-empty="filteredServices.length === 0"
+      empty-text="Belum ada master tarif layanan yang cocok."
+      :shown-count="filteredServices.length"
+      :total-count="services.length"
+      item-label="layanan"
+    >
+      <template #head-actions>
+        <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+      </template>
+      <template #head>
+        <tr><th>Kode &amp; Nama</th><th>Kategori</th><th>Unit</th><th>Jasa Sarana</th><th>Jasa Medis</th><th>Tarif Total</th></tr>
+      </template>
+      <template #body>
+        <tr v-for="s in filteredServices" :key="s.id">
+          <td><code>{{ s.code }}</code> · <strong>{{ s.name }}</strong></td>
+          <td><span class="pill-badge" data-tone="peach">{{ s.category }}</span></td>
+          <td>{{ s.unit?.name || '-' }}</td>
+          <td class="mono-num">{{ formatIdr(s.facility_fee_idr) }}</td>
+          <td class="mono-num">{{ formatIdr(s.doctor_fee_idr) }}</td>
+          <td class="mono-num"><strong>{{ formatIdr(s.total_price_idr) }}</strong></td>
+        </tr>
+      </template>
+    </AppDataTable>
 
     <AppModal :open="showServiceModal" title="Tambah Master Layanan" @close="showServiceModal = false; serviceGroupPopup = null">
       <div class="form-stack">

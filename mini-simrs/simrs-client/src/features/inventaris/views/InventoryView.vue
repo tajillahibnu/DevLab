@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { AlertTriangle, Package, Plus, RefreshCw, Search, Settings2 } from 'lucide-vue-next';
-import { AppModal, AppCheckbox, AppGroupField, AppSelect, AppTextField } from '@/components/ui';
+import { AppCheckbox, AppDataTable, AppGroupField, AppModal, AppSelect, AppTextField } from '@/components/ui';
 import { apiFetch, formatIdr, hasPermission } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
@@ -179,27 +179,37 @@ onMounted(loadAll);
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-head"><h3>Stok Obat, Golongan & Batch Kedaluwarsa ({{ filteredItems.length }})</h3></div>
-      <table class="tbl">
-        <thead><tr><th>SKU & Nama</th><th>Golongan & Sediaan</th><th>Total Stok</th><th>Batch & ED</th><th>Harga Jual</th></tr></thead>
-        <tbody>
-          <tr v-for="i in filteredItems" :key="i.id">
-            <td><code>{{ i.sku }}</code> · <strong>{{ i.name }}</strong><div class="sub" v-if="i.kfa_code">KFA: {{ i.kfa_code }}</div></td>
-            <td><span class="pill-badge" data-tone="lavender">{{ i.drug_class }}</span><div class="sub">{{ i.dosage_form || '-' }} {{ i.strength || '' }}</div></td>
-            <td class="mono-num"><strong>{{ i.stock_qty }}</strong> {{ i.unit_label }}</td>
-            <td>
-              <div v-for="b in i.batches" :key="b.id" class="cred-row">
-                <span class="mono-num">{{ b.batch_no }}: {{ b.qty_remaining }} (ED {{ b.expired_at?.slice(0, 10) }})</span>
-                <span class="cred-pill" :data-state="b.expiry_status === 'expired' ? 'expired' : (b.expiry_status === 'near_expired' ? 'expiring_soon' : 'valid')">{{ b.expiry_status }}</span>
-              </div>
-              <span v-if="!i.batches?.length" class="sub">Tanpa batch</span>
-            </td>
-            <td class="mono-num">{{ formatIdr(i.sell_price_idr) }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <AppDataTable
+      title="Stok Obat, Golongan & Batch Kedaluwarsa"
+      :badge="`${filteredItems.length} Item`"
+      :is-empty="filteredItems.length === 0"
+      empty-text="Belum ada stok barang yang cocok."
+      :shown-count="filteredItems.length"
+      :total-count="items.length"
+      item-label="barang"
+    >
+      <template #head-actions>
+        <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+      </template>
+      <template #head>
+        <tr><th>SKU &amp; Nama</th><th>Golongan &amp; Sediaan</th><th>Total Stok</th><th>Batch &amp; ED</th><th>Harga Jual</th></tr>
+      </template>
+      <template #body>
+        <tr v-for="i in filteredItems" :key="i.id">
+          <td><code>{{ i.sku }}</code> · <strong>{{ i.name }}</strong><div class="sub" v-if="i.kfa_code">KFA: {{ i.kfa_code }}</div></td>
+          <td><span class="pill-badge" data-tone="lavender">{{ i.drug_class }}</span><div class="sub">{{ i.dosage_form || '-' }} {{ i.strength || '' }}</div></td>
+          <td class="mono-num"><strong>{{ i.stock_qty }}</strong> {{ i.unit_label }}</td>
+          <td>
+            <div v-for="b in i.batches" :key="b.id" class="cred-row">
+              <span class="mono-num">{{ b.batch_no }}: {{ b.qty_remaining }} (ED {{ b.expired_at?.slice(0, 10) }})</span>
+              <span class="cred-pill" :data-state="b.expiry_status === 'expired' ? 'expired' : (b.expiry_status === 'near_expired' ? 'expiring_soon' : 'valid')">{{ b.expiry_status }}</span>
+            </div>
+            <span v-if="!i.batches?.length" class="sub">Tanpa batch</span>
+          </td>
+          <td class="mono-num">{{ formatIdr(i.sell_price_idr) }}</td>
+        </tr>
+      </template>
+    </AppDataTable>
 
     <AppModal :open="showPolicyModal" title="Kebijakan Dinamis Farmasi & Kasir RS" @close="showPolicyModal = false">
       <form id="inv-policy-form" class="form-stack" @submit.prevent="savePolicy">

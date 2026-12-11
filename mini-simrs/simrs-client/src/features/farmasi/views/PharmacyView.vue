@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { CheckCircle2, ClipboardCheck, Pill, Printer, RefreshCw, Search } from 'lucide-vue-next';
-import { AppModal, AppCheckbox, AppTextField } from '@/components/ui';
+import { AppCheckbox, AppDataTable, AppModal, AppTextField } from '@/components/ui';
 import { apiFetch, executePrint, formatIdr, hasPermission } from '@/lib/api';
 import { useHeaderSearch } from '@/lib/headerSearch';
 
@@ -113,42 +113,52 @@ onMounted(loadAll);
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-head"><h3>Daftar Resep Farmasi ({{ filteredRx.length }})</h3></div>
-      <table class="tbl">
-        <thead><tr><th>No. Resep</th><th>Pasien & Alergi</th><th>Daftar Obat & Racikan</th><th>Telaah & Status</th><th>Aksi</th></tr></thead>
-        <tbody>
-          <tr v-for="rx in filteredRx" :key="rx.id">
-            <td><code>{{ rx.prescription_no }}</code><div class="sub mono-num">Embalase: {{ formatIdr(rx.embalase_fee_idr) }}</div></td>
-            <td>
-              <strong>{{ rx.encounter?.patient?.name }}</strong>
-              <div class="sub mono-num">{{ rx.encounter?.patient?.mrn }}</div>
-              <span v-if="rx.encounter?.initial_assessment?.allergies" class="pill-badge" data-tone="pink">Alergi: {{ rx.encounter.initial_assessment.allergies }}</span>
-            </td>
-            <td>
-              <div v-for="line in rx.items" :key="line.id" style="margin-bottom:4px">
-                <template v-if="line.is_compound">
-                  <span class="pill-badge" data-tone="lavender">RACIKAN</span> <strong>{{ line.compound_name }}</strong> × {{ line.qty }} {{ line.compound_unit }} ({{ line.dosage_instruction }})
-                  <div class="sub">Bahan: {{ line.ingredients?.map((ig: any) => `${ig.item?.name} (${ig.qty})`).join(' + ') }}</div>
-                </template>
-                <template v-else>
-                  {{ line.item?.name }} <span class="cred-pill">{{ line.item?.drug_class }}</span> × {{ line.qty }} ({{ line.dosage_instruction }})
-                </template>
-              </div>
-            </td>
-            <td>
-              <span class="pill-badge" :data-tone="rx.status === 'dispensed' ? 'mint' : 'yellow'">{{ rx.status }}</span>
-              <div class="sub">{{ rx.verified_at ? `Telaah OK (${rx.verifier?.name || 'Apoteker'})` : 'Belum telaah' }}</div>
-            </td>
-            <td class="row-actions">
-              <button v-if="rx.status === 'draft' && !rx.verified_at && hasPermission('pharmacy.dispense')" type="button" class="btn-small" @click="verifyingRx = rx">Telaah 7 Benar</button>
-              <button v-if="rx.status === 'draft' && hasPermission('pharmacy.dispense')" type="button" class="btn-small" @click="dispense(rx)">Serahkan Obat</button>
-              <button type="button" class="btn-small" @click="printLabel(rx)"><Printer :size="12" /> Etiket</button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <AppDataTable
+      title="Daftar Resep Farmasi"
+      :badge="`${filteredRx.length} Resep`"
+      :is-empty="filteredRx.length === 0"
+      empty-text="Belum ada resep farmasi yang cocok."
+      :shown-count="filteredRx.length"
+      :total-count="prescriptions.length"
+      item-label="resep"
+    >
+      <template #head-actions>
+        <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+      </template>
+      <template #head>
+        <tr><th>No. Resep</th><th>Pasien &amp; Alergi</th><th>Daftar Obat &amp; Racikan</th><th>Telaah &amp; Status</th><th>Aksi</th></tr>
+      </template>
+      <template #body>
+        <tr v-for="rx in filteredRx" :key="rx.id">
+          <td><code>{{ rx.prescription_no }}</code><div class="sub mono-num">Embalase: {{ formatIdr(rx.embalase_fee_idr) }}</div></td>
+          <td>
+            <strong>{{ rx.encounter?.patient?.name }}</strong>
+            <div class="sub mono-num">{{ rx.encounter?.patient?.mrn }}</div>
+            <span v-if="rx.encounter?.initial_assessment?.allergies" class="pill-badge" data-tone="pink">Alergi: {{ rx.encounter.initial_assessment.allergies }}</span>
+          </td>
+          <td>
+            <div v-for="line in rx.items" :key="line.id" style="margin-bottom:4px">
+              <template v-if="line.is_compound">
+                <span class="pill-badge" data-tone="lavender">RACIKAN</span> <strong>{{ line.compound_name }}</strong> × {{ line.qty }} {{ line.compound_unit }} ({{ line.dosage_instruction }})
+                <div class="sub">Bahan: {{ line.ingredients?.map((ig: any) => `${ig.item?.name} (${ig.qty})`).join(' + ') }}</div>
+              </template>
+              <template v-else>
+                {{ line.item?.name }} <span class="cred-pill">{{ line.item?.drug_class }}</span> × {{ line.qty }} ({{ line.dosage_instruction }})
+              </template>
+            </div>
+          </td>
+          <td>
+            <span class="pill-badge" :data-tone="rx.status === 'dispensed' ? 'mint' : 'yellow'">{{ rx.status }}</span>
+            <div class="sub">{{ rx.verified_at ? `Telaah OK (${rx.verifier?.name || 'Apoteker'})` : 'Belum telaah' }}</div>
+          </td>
+          <td class="row-actions">
+            <button v-if="rx.status === 'draft' && !rx.verified_at && hasPermission('pharmacy.dispense')" type="button" class="btn-small" @click="verifyingRx = rx">Telaah 7 Benar</button>
+            <button v-if="rx.status === 'draft' && hasPermission('pharmacy.dispense')" type="button" class="btn-small" @click="dispense(rx)">Serahkan Obat</button>
+            <button type="button" class="btn-small" @click="printLabel(rx)"><Printer :size="12" /> Etiket</button>
+          </td>
+        </tr>
+      </template>
+    </AppDataTable>
 
     <AppModal :open="Boolean(verifyingRx)" :title="`Telaah Resep — ${verifyingRx?.prescription_no || ''}`" @close="verifyingRx = null">
       <form id="rx-verify-form" v-if="verifyingRx" class="form-stack" @submit.prevent="submitVerify">

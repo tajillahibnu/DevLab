@@ -16,9 +16,10 @@ export interface AppSelectProps {
   itemTitle?: string | ((item: any) => string);
   itemSubtitle?: string | ((item: any) => string);
   itemValue?: string | ((item: any) => any);
-  variant?: 'boxed' | 'line' | 'outlined' | 'underline';
+  variant?: 'boxed' | 'line' | 'outlined' | 'underline' | 'filter';
   size?: 'sm' | 'md';
   label?: string;
+  prefixLabel?: string;
   placeholder?: string;
   clearable?: boolean;
   searchable?: boolean;
@@ -188,6 +189,7 @@ onUnmounted(() => {
     class="his-field"
     :class="[
       variant === 'underline' ? 'his-field--underline' : '',
+      variant === 'filter' ? 'his-field--filter' : '',
       isFocused || isOpen ? 'his-field--focused' : '',
       isError ? 'his-field--error' : '',
     ]"
@@ -218,6 +220,33 @@ onUnmounted(() => {
     </label>
 
     <div
+      v-if="variant === 'filter'"
+      :id="id"
+      ref="triggerRef"
+      role="combobox"
+      :aria-expanded="isOpen"
+      :aria-disabled="disabled"
+      :tabindex="disabled ? -1 : 0"
+      class="his-filter-trigger"
+      :class="{
+        'is-open': isOpen,
+        'is-active': hasValue,
+        'is-disabled': disabled,
+      }"
+      @click="toggleMenu"
+      @focus="isFocused = true"
+      @blur="isFocused = false"
+      @keydown.enter.prevent="toggleMenu"
+      @keydown.space.prevent="toggleMenu"
+      @keydown.esc.prevent="closeMenu"
+    >
+      <span v-if="prefixLabel" class="his-filter-prefix">{{ prefixLabel }}:</span>
+      <span class="his-filter-val">{{ displayLabel || placeholder || 'Semua' }}</span>
+      <ChevronDown :size="13" class="his-filter-chevron" :class="{ 'is-open': isOpen }" />
+    </div>
+
+    <div
+      v-else
       :id="id"
       ref="triggerRef"
       role="combobox"

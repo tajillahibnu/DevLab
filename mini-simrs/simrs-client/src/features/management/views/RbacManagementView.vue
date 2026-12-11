@@ -1,18 +1,32 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { FolderTree, RefreshCw, ShieldCheck, Users } from 'lucide-vue-next';
-import { AppButton } from '@/components/ui';
+import { ChevronDown, ChevronRight, FolderTree, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-vue-next';
+import {
+  AppButton,
+  AppDataTable,
+  AppRowMenu,
+  AppTabs,
+  type AppRowMenuItem,
+  type AppTabItem,
+} from '@/components/ui';
 import { apiFetch, fetchMe, hasPermission } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
+import { resolveMenuIcon } from '@/lib/menuIcons';
 import MenuFormModal from '../components/MenuFormModal.vue';
-import MenuTreeBranch, { type MenuTreeNode } from '../components/MenuTreeBranch.vue';
+import { type MenuTreeNode } from '../components/MenuTreeBranch.vue';
 import RoleFormModal from '../components/RoleFormModal.vue';
 import UserMultiRoleModal from '../components/UserMultiRoleModal.vue';
 
 const activeTab = ref<'menus' | 'roles' | 'users'>('menus');
-const expandedIds = ref<Set<number>>(new Set());
+const expandedIds = ref<Set<string | number>>(new Set());
 const searchQuery = useHeaderSearch('Cari menu, modul, role, atau staf...');
+
+const mgmtTabs = computed<AppTabItem[]>(() => [
+  { value: 'menus', label: 'Menu & Direktori', icon: FolderTree, count: filteredMenusCount.value },
+  { value: 'roles', label: 'Role & Permission', icon: ShieldCheck, count: filteredRoles.value.length },
+  { value: 'users', label: 'Multi-Role Pengguna', icon: Users, count: filteredUsers.value.length },
+]);
 const loading = ref(false);
 const error = ref('');
 const notice = ref('');
@@ -109,11 +123,27 @@ async function loadAll() {
   }
 }
 
-function toggleExpand(id: number) {
-  const next = new Set(expandedIds.value);
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
-  expandedIds.value = next;
+function menuRowActions(node: MenuTreeNode): AppRowMenuItem[] {
+  const actions: AppRowMenuItem[] = [
+    { id: 'add', label: 'Tambah Sub-menu', icon: Plus, onClick: () => openMenuModal(undefined, node.id) },
+    { id: 'edit', label: 'Edit Menu', icon: Pencil, onClick: () => openMenuModal(node) },
+  ];
+  if (!node.is_system && node.component_key !== 'management') {
+    actions.push({ id: 'delete', label: 'Hapus Menu', icon: Trash2, danger: true, onClick: () => deleteMenu(node) });
+  }
+  return actions;
+}
+
+function roleRowActions(r: any): AppRowMenuItem[] {
+  return [
+    { id: 'access', label: 'Atur Akses Role', icon: ShieldCheck, onClick: () => openRoleModal(r) },
+  ];
+}
+
+function userRowActions(u: any): AppRowMenuItem[] {
+  return [
+    { id: 'multi-role', label: 'Atur Multi-Role', icon: Users, onClick: () => openUserRoleModal(u) },
+  ];
 }
 
 function openMenuModal(menu?: any, parentId?: number | null) {
@@ -179,42 +209,8 @@ useHeaderCreateActions(() => {
     <p v-if="error" class="alert-err">{{ error }}</p>
     <p v-if="notice" class="alert-ok">{{ notice }}</p>
 
-    <div class="mgmt-toolbar">
-      <div class="mgmt-tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          class="mgmt-tab"
-          :class="{ active: activeTab === 'menus' }"
-          @click="activeTab = 'menus'"
-        >
-          <FolderTree :size="14" />
-          <span>Menu &amp; Direktori</span>
-          <span class="mgmt-tab-count">{{ filteredMenusCount }}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="mgmt-tab"
-          :class="{ active: activeTab === 'roles' }"
-          @click="activeTab = 'roles'"
-        >
-          <ShieldCheck :size="14" />
-          <span>Role &amp; Permission</span>
-          <span class="mgmt-tab-count">{{ filteredRoles.length }}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="mgmt-tab"
-          :class="{ active: activeTab === 'users' }"
-          @click="activeTab = 'users'"
-        >
-          <Users :size="14" />
-          <span>Multi-Role Pengguna</span>
-          <span class="mgmt-tab-count">{{ filteredUsers.length }}</span>
-        </button>
-      </div>
+    <div class="toolbar-row">
+      <AppTabs v-model="activeTab" :items="mgmtTabs" aria-label="Tab Manajemen Menu & Role" />
 
       <button
         type="button"
@@ -228,68 +224,291 @@ useHeaderCreateActions(() => {
       </button>
     </div>
 
-    <MenuTreeBranch
+    <AppDataTable
       v-if="activeTab === 'menus'"
-      :nodes="menuTree"
-      :expanded-ids="expandedIds"
-      @toggle="toggleExpand"
-      @add-child="(parent) => openMenuModal(undefined, parent.id)"
-      @edit="openMenuModal"
-      @delete="deleteMenu"
-    />
+      v-model:expanded-ids="expandedIds"
+      title="Direktori Menu & Hierarki Navigasi"
+      :badge="`${filteredMenusCount} Item`"
+      :tree-items="menuTree"
+      empty-text="Tidak ada menu yang cocok."
+      item-label="menu"
+      :shown-count="filteredMenusCount"
+      :total-count="menus.length"
+    >
+      <template #head-actions="{ expandAll, collapseAll, hasExpanded }">
+        <AppButton
+          v-if="!hasExpanded"
+          variant="secondary"
+          size="sm"
+          @click="expandAll"
+        >
+          Expand Semua
+        </AppButton>
+        <AppButton
+          v-else
+          variant="secondary"
+          size="sm"
+          @click="collapseAll"
+        >
+          Tutup Semua
+        </AppButton>
+      </template>
 
-    <div v-if="activeTab === 'roles'" class="mgmt-role-grid">
-      <article v-for="r in filteredRoles" :key="r.id" class="mgmt-role-card">
-        <div class="mgmt-role-head">
-          <div>
+      <template #head>
+        <tr>
+          <th>Menu &amp; Direktori</th>
+          <th>Tipe / Modul</th>
+          <th>Route &amp; Urutan</th>
+          <th>Akses</th>
+          <th style="width:64px">Aksi</th>
+        </tr>
+      </template>
+
+      <template #body="{ rows, toggleExpand }">
+        <tr
+          v-for="{ item: node, depth, hasChildren, isExpanded } in rows"
+          :key="node.id"
+          :class="{
+            'tbl-row-category': node.menu_type === 'category',
+            'tbl-row-child': depth > 0,
+            'tbl-row-inactive': !node.is_active,
+          }"
+        >
+          <td>
+            <div class="tbl-tree-cell" :style="{ paddingLeft: `${depth * 22}px` }">
+              <button
+                v-if="hasChildren"
+                type="button"
+                class="tbl-expand-btn"
+                :aria-label="isExpanded ? 'Tutup cabang' : 'Buka cabang'"
+                @click="toggleExpand(node.id)"
+              >
+                <ChevronDown v-if="isExpanded" :size="15" />
+                <ChevronRight v-else :size="15" />
+              </button>
+              <span v-else class="tbl-expand-spacer" aria-hidden="true">
+                <span class="tbl-expand-dot" />
+              </span>
+
+              <span class="mgmt-node-icon" :data-tone="node.tone || 'blue'">
+                <component :is="resolveMenuIcon(node.icon)" :size="15" />
+              </span>
+
+              <div style="min-width:0">
+                <div style="display:flex;align-items:center;gap:6px">
+                  <strong>{{ node.label }}</strong>
+                  <span
+                    class="mgmt-status-dot"
+                    :class="node.is_active ? 'is-on' : 'is-off'"
+                    :title="node.is_active ? 'Aktif' : 'Nonaktif'"
+                  />
+                </div>
+                <div v-if="node.subtitle" class="sub">{{ node.subtitle }}</div>
+              </div>
+            </div>
+          </td>
+          <td>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <span
+                class="mgmt-badge-sm"
+                :data-tone="node.menu_type === 'category' ? 'lavender' : node.component_key ? 'blue' : 'yellow'"
+              >
+                {{ node.menu_type === 'category' ? 'Kategori' : node.component_key || 'Folder' }}
+              </span>
+              <span v-if="node.module_key" class="mgmt-badge-sm" data-tone="mint">
+                {{ node.module_key }}
+              </span>
+            </div>
+          </td>
+          <td>
+            <code class="mono-num">{{ node.to }}</code>
+            <div class="sub">Urutan {{ node.order_num ?? 0 }}</div>
+          </td>
+          <td>
+            <span v-if="node.menu_type !== 'category'" class="pill-badge" data-tone="blue">
+              {{ node.role_ids?.length || 0 }} role
+            </span>
+            <span v-else class="sub">—</span>
+          </td>
+          <td>
+            <AppRowMenu :items="menuRowActions(node)" title="Aksi Menu" aria-label="Aksi Menu" />
+          </td>
+        </tr>
+      </template>
+
+      <template #mobile="{ rows, toggleExpand }">
+        <article
+          v-for="{ item: node, depth, hasChildren, isExpanded } in rows"
+          :key="`m-${node.id}`"
+          class="m-card"
+          :style="{ marginLeft: `${Math.min(depth, 2) * 12}px` }"
+        >
+          <div class="m-card-head">
+            <div class="m-card-person">
+              <button
+                v-if="hasChildren"
+                type="button"
+                class="tbl-expand-btn"
+                :aria-label="isExpanded ? 'Tutup cabang' : 'Buka cabang'"
+                @click="toggleExpand(node.id)"
+              >
+                <ChevronDown v-if="isExpanded" :size="15" />
+                <ChevronRight v-else :size="15" />
+              </button>
+              <span class="mgmt-node-icon" :data-tone="node.tone || 'blue'">
+                <component :is="resolveMenuIcon(node.icon)" :size="15" />
+              </span>
+              <div>
+                <strong>{{ node.label }}</strong>
+                <span class="sub mono-num">{{ node.to }}</span>
+              </div>
+            </div>
+            <AppRowMenu :items="menuRowActions(node)" title="Aksi Menu" aria-label="Aksi Menu" />
+          </div>
+        </article>
+      </template>
+    </AppDataTable>
+
+    <AppDataTable
+      v-if="activeTab === 'roles'"
+      title="Daftar Role & Hak Akses"
+      :badge="`${filteredRoles.length} Role`"
+      :is-empty="filteredRoles.length === 0"
+      empty-text="Tidak ada role yang cocok."
+      item-label="role"
+      :shown-count="filteredRoles.length"
+      :total-count="roles.length"
+    >
+      <template #head>
+        <tr>
+          <th>Role</th>
+          <th>Slug</th>
+          <th>Cakupan Menu</th>
+          <th>Izin Akses</th>
+          <th>Status</th>
+          <th style="width:64px">Aksi</th>
+        </tr>
+      </template>
+
+      <template #body>
+        <tr v-for="r in filteredRoles" :key="r.id">
+          <td>
             <div style="display:flex;align-items:center;gap:6px">
-              <strong style="font-size:14px;color:var(--ink-primary)">{{ r.name }}</strong>
+              <strong>{{ r.name }}</strong>
               <span class="mgmt-status-dot" :class="r.is_active ? 'is-on' : 'is-off'" />
             </div>
-            <div style="margin-top:4px">
-              <code style="font:11px 'IBM Plex Mono',monospace;background:var(--bg-subtle);padding:2px 6px;border-radius:4px">{{ r.slug }}</code>
-            </div>
-            <p v-if="r.description" class="sub" style="margin:6px 0 0">{{ r.description }}</p>
-          </div>
-          <span class="mgmt-badge-sm" :data-tone="r.is_active ? 'mint' : 'pink'">
-            {{ r.is_active ? 'Aktif' : 'Nonaktif' }}
-          </span>
-        </div>
+            <div v-if="r.description" class="sub">{{ r.description }}</div>
+          </td>
+          <td><code class="mono-num">{{ r.slug }}</code></td>
+          <td>
+            <span class="mgmt-badge-sm" data-tone="blue">{{ r.menu_ids?.length || 0 }} menu</span>
+          </td>
+          <td>
+            <span class="mgmt-badge-sm" data-tone="lavender">
+              {{ r.slug === 'superadmin' ? 'Full Access' : `${r.permission_ids?.length || 0} izin` }}
+            </span>
+          </td>
+          <td>
+            <span class="mgmt-badge-sm" :data-tone="r.is_active ? 'mint' : 'pink'">
+              {{ r.is_active ? 'Aktif' : 'Nonaktif' }}
+            </span>
+          </td>
+          <td>
+            <AppRowMenu :items="roleRowActions(r)" title="Aksi Role" aria-label="Aksi Role" />
+          </td>
+        </tr>
+      </template>
 
-        <div class="mgmt-role-foot">
+      <template #mobile>
+        <article v-for="r in filteredRoles" :key="`m-role-${r.id}`" class="m-card">
+          <div class="m-card-head">
+            <div>
+              <strong>{{ r.name }}</strong>
+              <span class="sub mono-num">{{ r.slug }}</span>
+            </div>
+            <AppRowMenu :items="roleRowActions(r)" title="Aksi Role" aria-label="Aksi Role" />
+          </div>
+          <div class="m-card-sub" v-if="r.description">{{ r.description }}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <span class="mgmt-badge-sm" data-tone="blue">{{ r.menu_ids?.length || 0 }} menu</span>
             <span class="mgmt-badge-sm" data-tone="lavender">
               {{ r.slug === 'superadmin' ? 'Full Access' : `${r.permission_ids?.length || 0} izin` }}
             </span>
+            <span class="mgmt-badge-sm" :data-tone="r.is_active ? 'mint' : 'pink'">
+              {{ r.is_active ? 'Aktif' : 'Nonaktif' }}
+            </span>
           </div>
-          <AppButton variant="secondary" size="sm" @click="openRoleModal(r)">Atur Akses</AppButton>
-        </div>
-      </article>
-    </div>
+        </article>
+      </template>
+    </AppDataTable>
 
-    <div v-if="activeTab === 'users'" class="mgmt-user-list">
-      <div v-for="u in filteredUsers" :key="u.id" class="mgmt-user-row">
-        <div style="display:flex;align-items:center;gap:12px;min-width:0">
-          <span class="avatar-circle avatar-circle--sm" data-tone="lavender" style="border-radius:4px">
-            {{ (u.name || 'U').split(/\s+/).slice(0, 2).map((p: string) => p[0]?.toUpperCase() || '').join('') }}
-          </span>
-          <div style="min-width:0">
-            <strong style="font-size:13.5px;color:var(--ink-primary)">{{ u.name }}</strong>
-            <div class="mgmt-node-meta">
-              <code>{{ u.username || '-' }}</code>
-              <span>{{ u.email }}</span>
+    <AppDataTable
+      v-if="activeTab === 'users'"
+      title="Daftar Multi-Role Pengguna"
+      :badge="`${filteredUsers.length} Pengguna`"
+      :is-empty="filteredUsers.length === 0"
+      empty-text="Tidak ada pengguna yang cocok."
+      item-label="pengguna"
+      :shown-count="filteredUsers.length"
+      :total-count="users.length"
+    >
+      <template #head>
+        <tr>
+          <th>Pengguna</th>
+          <th>Username &amp; Email</th>
+          <th>Role Aktif</th>
+          <th>Jumlah Role</th>
+          <th style="width:64px">Aksi</th>
+        </tr>
+      </template>
+
+      <template #body>
+        <tr v-for="u in filteredUsers" :key="u.id">
+          <td>
+            <div class="cell-person">
+              <span class="avatar-circle avatar-circle--sm" data-tone="lavender">
+                {{ (u.name || 'U').split(/\s+/).slice(0, 2).map((p: string) => p[0]?.toUpperCase() || '').join('') }}
+              </span>
+              <strong>{{ u.name }}</strong>
             </div>
-          </div>
-        </div>
+          </td>
+          <td>
+            <code class="mono-num">{{ u.username || '-' }}</code>
+            <div class="sub">{{ u.email }}</div>
+          </td>
+          <td>
+            <span class="mgmt-badge-sm" data-tone="blue">{{ u.role }}</span>
+          </td>
+          <td>
+            <span class="mgmt-badge-sm" data-tone="mint">{{ u.role_ids?.length || 0 }} role</span>
+          </td>
+          <td>
+            <AppRowMenu :items="userRowActions(u)" title="Aksi Pengguna" aria-label="Aksi Pengguna" />
+          </td>
+        </tr>
+      </template>
 
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <span class="mgmt-badge-sm" data-tone="blue">{{ u.role }}</span>
-          <span class="mgmt-badge-sm" data-tone="mint">{{ u.role_ids?.length || 0 }} role</span>
-          <AppButton variant="secondary" size="sm" @click="openUserRoleModal(u)">Atur Multi-Role</AppButton>
-        </div>
-      </div>
-    </div>
+      <template #mobile>
+        <article v-for="u in filteredUsers" :key="`m-usr-${u.id}`" class="m-card">
+          <div class="m-card-head">
+            <div class="m-card-person">
+              <span class="avatar-circle avatar-circle--sm" data-tone="lavender">
+                {{ (u.name || 'U').split(/\s+/).slice(0, 2).map((p: string) => p[0]?.toUpperCase() || '').join('') }}
+              </span>
+              <div>
+                <strong>{{ u.name }}</strong>
+                <span class="sub mono-num">{{ u.username || u.email }}</span>
+              </div>
+            </div>
+            <AppRowMenu :items="userRowActions(u)" title="Aksi Pengguna" aria-label="Aksi Pengguna" />
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <span class="mgmt-badge-sm" data-tone="blue">{{ u.role }}</span>
+            <span class="mgmt-badge-sm" data-tone="mint">{{ u.role_ids?.length || 0 }} role</span>
+          </div>
+        </article>
+      </template>
+    </AppDataTable>
 
     <MenuFormModal
       :open="menuModalOpen"

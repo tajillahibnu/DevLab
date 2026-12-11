@@ -7,8 +7,6 @@ import {
   Clock,
   DoorOpen,
   Eye,
-  Filter,
-  MoreVertical,
   Pencil,
   RefreshCw,
   ShieldCheck,
@@ -16,7 +14,20 @@ import {
   UserPlus,
   Users,
 } from 'lucide-vue-next';
-import { AppModal, AppButton, AppCheckbox, AppGroupField, AppSelect, AppTextField } from '@/components/ui';
+import {
+  AppButton,
+  AppCheckbox,
+  AppDataTable,
+  AppFilterBar,
+  AppGroupField,
+  AppModal,
+  AppRowMenu,
+  AppSelect,
+  AppTabs,
+  AppTextField,
+  type AppRowMenuItem,
+  type AppTabItem,
+} from '@/components/ui';
 import { apiFetch, hasPermission } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
@@ -27,6 +38,26 @@ const activeTab = ref<TabKey>('staff');
 const scheduleViewMode = ref<'live' | 'weekly'>('live');
 const facilityViewMode = ref<'units' | 'channels' | 'identity'>('units');
 const searchQuery = useHeaderSearch('Cari staf, jadwal dokter, unit, atau absensi...');
+
+const hrisTabs = computed<AppTabItem[]>(() => [
+  { value: 'staff', label: 'Pegawai & STR/SIP', icon: Users, count: filteredStaff.value.length },
+  { value: 'schedules', label: 'Ruangan & Jadwal', icon: CalendarClock, count: schedules.value.length },
+  { value: 'facility', label: 'Faskes & Saluran', icon: Building2, count: units.value.length },
+  { value: 'attendance', label: 'Presensi Harian', icon: Clock, count: attendances.value.length },
+]);
+
+function staffRowActions(s: any): AppRowMenuItem[] {
+  const actions: AppRowMenuItem[] = [
+    { id: 'detail', label: 'Detail', icon: Eye, onClick: () => openStaffDetail(s) },
+  ];
+  if (hasPermission('hris.manage')) {
+    actions.push(
+      { id: 'edit', label: 'Edit', icon: Pencil, onClick: () => openEditStaff(s) },
+      { id: 'delete', label: 'Hapus', icon: Trash2, danger: true, onClick: () => deleteStaff(s) },
+    );
+  }
+  return actions;
+}
 
 const units = ref<any[]>([]);
 const rooms = ref<any[]>([]);
@@ -637,246 +668,199 @@ onUnmounted(() => {
 
     <!-- Segmented Tabs (Search & Tambah di AppHeader, Reload di Header Tabel) -->
     <div class="toolbar-row">
-      <div class="tab-bar">
-        <button type="button" :class="{ active: activeTab === 'staff' }" @click="activeTab = 'staff'">
-          <Users :size="14" /> Pegawai &amp; STR/SIP
-        </button>
-        <button type="button" :class="{ active: activeTab === 'schedules' }" @click="activeTab = 'schedules'">
-          <CalendarClock :size="14" /> Ruangan &amp; Jadwal
-        </button>
-        <button type="button" :class="{ active: activeTab === 'facility' }" @click="activeTab = 'facility'">
-          <Building2 :size="14" /> Faskes &amp; Saluran
-        </button>
-        <button type="button" :class="{ active: activeTab === 'attendance' }" @click="activeTab = 'attendance'">
-          <Clock :size="14" /> Presensi Harian
-        </button>
-      </div>
+      <AppTabs v-model="activeTab" :items="hrisTabs" aria-label="Tab HRIS & Penjadwalan" />
     </div>
 
     <!-- TAB 1: PEGAWAI & NAKES -->
-    <div v-if="activeTab === 'staff'" class="card tbl-card">
-      <div class="tbl-card-head">
-        <div class="tbl-card-head-left">
-          <h3>Daftar Pegawai &amp; Kredensial Klinis</h3>
-        </div>
-        <div v-if="selectedStaffIds.length > 0 && hasPermission('hris.manage')" class="tbl-card-head-right">
-          <AppButton variant="danger" size="sm" @click="bulkDeleteStaff">
-            <Trash2 :size="13" />
-            <span>Hapus Terpilih ({{ selectedStaffIds.length }})</span>
-          </AppButton>
-          <AppButton variant="secondary" size="sm" @click="selectedStaffIds = []">Batal</AppButton>
-        </div>
-      </div>
-      <div class="tbl-filter-bar">
-        <span class="tbl-filter-label"><Filter :size="12" /> Filter</span>
-        <select v-model="staffFilter.profession" class="tbl-filter-select">
-          <option value="">Semua Profesi</option>
-          <option value="dokter">Dokter</option>
-          <option value="perawat">Perawat</option>
-          <option value="apoteker">Apoteker</option>
-          <option value="kasir">Kasir</option>
-          <option value="gudang">Gudang</option>
-          <option value="admin">Admin</option>
-        </select>
-        <select v-model="staffFilter.employment_type" class="tbl-filter-select">
-          <option value="">Semua Status</option>
-          <option value="tetap">Tetap</option>
-          <option value="kontrak">Kontrak</option>
-          <option value="mitra">Mitra</option>
-          <option value="paruh_waktu">Paruh Waktu</option>
-        </select>
-        <select v-model="staffFilter.cred_status" class="tbl-filter-select">
-          <option value="">Semua STR/SIP</option>
-          <option value="valid">Valid</option>
-          <option value="expiring_soon">Segera Habis</option>
-          <option value="expired">Kedaluwarsa</option>
-        </select>
-        <AppButton
-          v-if="staffFilter.profession || staffFilter.employment_type || staffFilter.cred_status"
-          variant="danger"
-          size="sm"
-          @click="staffFilter.profession = ''; staffFilter.employment_type = ''; staffFilter.cred_status = ''"
-        >
-          Reset
+    <AppDataTable
+      v-if="activeTab === 'staff'"
+      title="Daftar Pegawai & Kredensial Klinis"
+      :badge="`${filteredStaff.length} Pegawai`"
+      :is-empty="staffSlice.visibleItems.value.length === 0"
+      empty-text="Tidak ada data pegawai yang cocok dengan filter."
+      :shown-count="staffSlice.shownCount.value"
+      :total-count="staffSlice.totalCount.value"
+      :has-more="staffSlice.hasMore.value"
+      item-label="pegawai"
+      :set-sentinel="(el) => (staffSlice.sentinelRef.value = el)"
+    >
+      <template v-if="selectedStaffIds.length > 0 && hasPermission('hris.manage')" #head-actions>
+        <AppButton variant="danger" size="sm" @click="bulkDeleteStaff">
+          <Trash2 :size="13" />
+          <span>Hapus Terpilih ({{ selectedStaffIds.length }})</span>
         </AppButton>
-        <button
-          type="button"
-          class="tbl-reload-btn"
-          :disabled="loading"
-          title="Muat ulang data"
-          @click="loadAll"
+        <AppButton variant="secondary" size="sm" @click="selectedStaffIds = []">Batal</AppButton>
+      </template>
+
+      <template #filters>
+        <AppFilterBar
+          :has-active="Boolean(staffFilter.profession || staffFilter.employment_type || staffFilter.cred_status)"
+          :loading="loading"
+          @reset="staffFilter.profession = ''; staffFilter.employment_type = ''; staffFilter.cred_status = ''"
+          @reload="loadAll"
         >
-          <RefreshCw :size="13" :class="{ 'spin-icon': loading }" />
-          <span>Muat Ulang</span>
-        </button>
-      </div>
-      <div class="tbl-scroll-box">
-        <table class="tbl tbl-desktop">
-          <thead>
-            <tr>
-              <th v-if="hasPermission('hris.manage')" style="width:40px">
-                <input
-                  type="checkbox"
-                  :checked="allVisibleStaffSelected"
-                  aria-label="Pilih semua pegawai"
-                  style="accent-color:var(--brand-navy);width:14px;height:14px;cursor:pointer"
-                  @change="toggleSelectAllStaff"
-                />
-              </th>
-              <th>Pegawai</th><th>Profesi &amp; Unit</th><th>STR / SIP</th><th>Akun SIMRS</th><th>Status</th><th style="width:64px">Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(s, idx) in staffSlice.visibleItems.value" :key="s.id">
-              <td v-if="hasPermission('hris.manage')">
-                <input
-                  type="checkbox"
-                  :checked="selectedStaffIds.includes(s.id)"
-                  :aria-label="`Pilih ${s.name}`"
-                  style="accent-color:var(--brand-navy);width:14px;height:14px;cursor:pointer"
-                  @change="toggleSelectStaff(s.id)"
-                />
-              </td>
-              <td>
-                <div class="cell-person">
-                  <span class="avatar-circle" :data-tone="tones[idx % tones.length]">{{ initialsOf(s.name) }}</span>
-                  <div>
-                    <strong>{{ s.name }}</strong>
-                    <div class="sub mono-num">{{ s.employee_code }} · {{ s.email || s.phone || '-' }}</div>
-                  </div>
-                </div>
-              </td>
-              <td>
-                <span class="pill-badge" data-tone="lavender">{{ s.profession }}</span>
-                <div class="sub">{{ s.specialization || 'Umum' }} · {{ s.unit?.name || '-' }}</div>
-              </td>
-              <td>
-                <div class="cred-row">
-                  <span>STR: {{ s.str_number || '-' }}</span>
-                  <span v-if="s.str_status !== 'none'" class="cred-pill" :data-state="s.str_status">{{ s.str_status }}</span>
-                </div>
-                <div class="cred-row">
-                  <span>SIP: {{ s.sip_number || '-' }}</span>
-                  <span v-if="s.sip_status !== 'none'" class="cred-pill" :data-state="s.sip_status">{{ s.sip_status }}</span>
-                </div>
-              </td>
-              <td>{{ s.user ? `${s.user.email}` : 'Belum terikat' }}<div class="sub" v-if="s.user">{{ s.user.role }}</div></td>
-              <td><span class="pill-badge" data-tone="blue">{{ s.employment_type }}</span></td>
-              <td>
-                <div class="row-menu-wrap">
-                  <button
-                    type="button"
-                    class="icon-ghost-btn"
-                    title="Aksi Pegawai"
-                    aria-label="Aksi Pegawai"
-                    @click.stop="toggleStaffMenu(s.id)"
-                  >
-                    <MoreVertical :size="14" />
-                  </button>
-                  <div v-if="openMenuStaffId === s.id" class="row-menu-popover">
-                    <button type="button" class="row-menu-item" @click="openStaffDetail(s)">
-                      <Eye :size="14" /> Detail
-                    </button>
-                    <button v-if="hasPermission('hris.manage')" type="button" class="row-menu-item" @click="openEditStaff(s)">
-                      <Pencil :size="14" /> Edit
-                    </button>
-                    <button v-if="hasPermission('hris.manage')" type="button" class="row-menu-item is-danger" @click="deleteStaff(s)">
-                      <Trash2 :size="14" /> Hapus
-                    </button>
-                  </div>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+          <AppSelect
+            v-model="staffFilter.profession"
+            variant="filter"
+            prefix-label="Profesi"
+            :options="[
+              { value: '', label: 'Semua' },
+              { value: 'dokter', label: 'Dokter' },
+              { value: 'perawat', label: 'Perawat' },
+              { value: 'apoteker', label: 'Apoteker' },
+              { value: 'kasir', label: 'Kasir' },
+              { value: 'gudang', label: 'Gudang' },
+              { value: 'admin', label: 'Admin' },
+            ]"
+          />
+          <AppSelect
+            v-model="staffFilter.employment_type"
+            variant="filter"
+            prefix-label="Status"
+            :options="[
+              { value: '', label: 'Semua' },
+              { value: 'tetap', label: 'Tetap' },
+              { value: 'kontrak', label: 'Kontrak' },
+              { value: 'mitra', label: 'Mitra' },
+              { value: 'paruh_waktu', label: 'Paruh Waktu' },
+            ]"
+          />
+          <AppSelect
+            v-model="staffFilter.cred_status"
+            variant="filter"
+            prefix-label="STR/SIP"
+            :options="[
+              { value: '', label: 'Semua' },
+              { value: 'valid', label: 'Valid' },
+              { value: 'expiring_soon', label: 'Segera Habis' },
+              { value: 'expired', label: 'Kedaluwarsa' },
+            ]"
+          />
+        </AppFilterBar>
+      </template>
 
-        <div class="m-card-list">
-          <article v-for="(s, idx) in staffSlice.visibleItems.value" :key="`m-${s.id}`" class="m-card">
-            <div class="m-card-head">
-              <div class="m-card-person">
-                <input
-                  v-if="hasPermission('hris.manage')"
-                  type="checkbox"
-                  :checked="selectedStaffIds.includes(s.id)"
-                  :aria-label="`Pilih ${s.name}`"
-                  style="accent-color:var(--brand-navy);width:15px;height:15px;flex:0 0 auto;cursor:pointer"
-                  @change="toggleSelectStaff(s.id)"
-                />
-                <span class="avatar-circle" :data-tone="tones[idx % tones.length]">{{ initialsOf(s.name) }}</span>
-                <div>
-                  <strong>{{ s.name }}</strong>
-                  <span class="sub mono-num">{{ s.employee_code }}</span>
-                </div>
-              </div>
-              <div style="display:flex;align-items:center;gap:6px">
-                <span class="pill-badge" data-tone="blue">{{ s.employment_type }}</span>
-                <div class="row-menu-wrap">
-                  <button
-                    type="button"
-                    class="icon-ghost-btn"
-                    title="Aksi Pegawai"
-                    aria-label="Aksi Pegawai"
-                    @click.stop="toggleStaffMenu(s.id)"
-                  >
-                    <MoreVertical :size="14" />
-                  </button>
-                  <div v-if="openMenuStaffId === s.id" class="row-menu-popover">
-                    <button type="button" class="row-menu-item" @click="openStaffDetail(s)">
-                      <Eye :size="14" /> Detail
-                    </button>
-                    <button v-if="hasPermission('hris.manage')" type="button" class="row-menu-item" @click="openEditStaff(s)">
-                      <Pencil :size="14" /> Edit
-                    </button>
-                    <button v-if="hasPermission('hris.manage')" type="button" class="row-menu-item is-danger" @click="deleteStaff(s)">
-                      <Trash2 :size="14" /> Hapus
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="m-card-sub">{{ s.specialization || s.profession }} · {{ s.unit?.name || '-' }}</div>
-            <div class="m-card-rows">
-              <div class="m-card-row">
-                <span class="mono-num">STR: {{ s.str_number || '-' }}</span>
-                <span
-                  v-if="s.str_status !== 'none'"
-                  class="m-card-state"
-                  :class="s.str_status === 'valid' ? 'is-ok' : (s.str_status === 'expiring_soon' ? 'is-warn' : 'is-bad')"
-                >
-                  {{ s.str_status === 'valid' ? '● Valid' : (s.str_status === 'expiring_soon' ? '▲ Expiring Soon' : '● Expired') }}
-                </span>
-              </div>
-              <div class="m-card-row">
-                <span class="mono-num">SIP: {{ s.sip_number || '-' }}</span>
-                <span
-                  v-if="s.sip_status !== 'none'"
-                  class="m-card-state"
-                  :class="s.sip_status === 'valid' ? 'is-ok' : (s.sip_status === 'expiring_soon' ? 'is-warn' : 'is-bad')"
-                >
-                  {{ s.sip_status === 'valid' ? '● Valid' : (s.sip_status === 'expiring_soon' ? '▲ Expiring Soon' : '● Expired') }}
-                </span>
-              </div>
-            </div>
-            <div class="m-card-state" :class="s.user ? 'is-ok' : 'is-warn'">
-              {{ s.user ? `● Terhubung (${s.user.email})` : '▲ Belum Terhubung' }}
-            </div>
-          </article>
-        </div>
+      <template #head>
+        <tr>
+          <th v-if="hasPermission('hris.manage')" style="width:40px">
+            <input
+              type="checkbox"
+              :checked="allVisibleStaffSelected"
+              aria-label="Pilih semua pegawai"
+              style="accent-color:var(--brand-navy);width:14px;height:14px;cursor:pointer"
+              @change="toggleSelectAllStaff"
+            />
+          </th>
+          <th>Pegawai</th><th>Profesi &amp; Unit</th><th>STR / SIP</th><th>Akun SIMRS</th><th>Status</th><th style="width:64px">Aksi</th>
+        </tr>
+      </template>
 
-        <div :ref="(el) => (staffSlice.sentinelRef.value = el as HTMLElement | null)" class="tbl-scroll-footer">
-          <span>Menampilkan {{ staffSlice.shownCount.value }} dari {{ staffSlice.totalCount.value }} pegawai</span>
-          <span v-if="staffSlice.hasMore.value">Scroll ke bawah untuk memuat berikutnya...</span>
-          <span v-else>Semua data ditampilkan</span>
-        </div>
-      </div>
-    </div>
+      <template #body>
+        <tr v-for="(s, idx) in staffSlice.visibleItems.value" :key="s.id">
+          <td v-if="hasPermission('hris.manage')">
+            <input
+              type="checkbox"
+              :checked="selectedStaffIds.includes(s.id)"
+              :aria-label="`Pilih ${s.name}`"
+              style="accent-color:var(--brand-navy);width:14px;height:14px;cursor:pointer"
+              @change="toggleSelectStaff(s.id)"
+            />
+          </td>
+          <td>
+            <div class="cell-person">
+              <span class="avatar-circle" :data-tone="tones[idx % tones.length]">{{ initialsOf(s.name) }}</span>
+              <div>
+                <strong>{{ s.name }}</strong>
+                <div class="sub mono-num">{{ s.employee_code }} · {{ s.email || s.phone || '-' }}</div>
+              </div>
+            </div>
+          </td>
+          <td>
+            <span class="pill-badge" data-tone="lavender">{{ s.profession }}</span>
+            <div class="sub">{{ s.specialization || 'Umum' }} · {{ s.unit?.name || '-' }}</div>
+          </td>
+          <td>
+            <div class="cred-row">
+              <span>STR: {{ s.str_number || '-' }}</span>
+              <span v-if="s.str_status !== 'none'" class="cred-pill" :data-state="s.str_status">{{ s.str_status }}</span>
+            </div>
+            <div class="cred-row">
+              <span>SIP: {{ s.sip_number || '-' }}</span>
+              <span v-if="s.sip_status !== 'none'" class="cred-pill" :data-state="s.sip_status">{{ s.sip_status }}</span>
+            </div>
+          </td>
+          <td>{{ s.user ? `${s.user.email}` : 'Belum terikat' }}<div class="sub" v-if="s.user">{{ s.user.role }}</div></td>
+          <td><span class="pill-badge" data-tone="blue">{{ s.employment_type }}</span></td>
+          <td>
+            <AppRowMenu :items="staffRowActions(s)" title="Aksi Pegawai" aria-label="Aksi Pegawai" />
+          </td>
+        </tr>
+      </template>
+
+      <template #mobile>
+        <article v-for="(s, idx) in staffSlice.visibleItems.value" :key="`m-${s.id}`" class="m-card">
+          <div class="m-card-head">
+            <div class="m-card-person">
+              <input
+                v-if="hasPermission('hris.manage')"
+                type="checkbox"
+                :checked="selectedStaffIds.includes(s.id)"
+                :aria-label="`Pilih ${s.name}`"
+                style="accent-color:var(--brand-navy);width:15px;height:15px;flex:0 0 auto;cursor:pointer"
+                @change="toggleSelectStaff(s.id)"
+              />
+              <span class="avatar-circle" :data-tone="tones[idx % tones.length]">{{ initialsOf(s.name) }}</span>
+              <div>
+                <strong>{{ s.name }}</strong>
+                <span class="sub mono-num">{{ s.employee_code }}</span>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span class="pill-badge" data-tone="blue">{{ s.employment_type }}</span>
+              <AppRowMenu :items="staffRowActions(s)" title="Aksi Pegawai" aria-label="Aksi Pegawai" />
+            </div>
+          </div>
+          <div class="m-card-sub">{{ s.specialization || s.profession }} · {{ s.unit?.name || '-' }}</div>
+          <div class="m-card-rows">
+            <div class="m-card-row">
+              <span class="mono-num">STR: {{ s.str_number || '-' }}</span>
+              <span
+                v-if="s.str_status !== 'none'"
+                class="m-card-state"
+                :class="s.str_status === 'valid' ? 'is-ok' : (s.str_status === 'expiring_soon' ? 'is-warn' : 'is-bad')"
+              >
+                {{ s.str_status === 'valid' ? '● Valid' : (s.str_status === 'expiring_soon' ? '▲ Expiring Soon' : '● Expired') }}
+              </span>
+            </div>
+            <div class="m-card-row">
+              <span class="mono-num">SIP: {{ s.sip_number || '-' }}</span>
+              <span
+                v-if="s.sip_status !== 'none'"
+                class="m-card-state"
+                :class="s.sip_status === 'valid' ? 'is-ok' : (s.sip_status === 'expiring_soon' ? 'is-warn' : 'is-bad')"
+              >
+                {{ s.sip_status === 'valid' ? '● Valid' : (s.sip_status === 'expiring_soon' ? '▲ Expiring Soon' : '● Expired') }}
+              </span>
+            </div>
+          </div>
+          <div class="m-card-state" :class="s.user ? 'is-ok' : 'is-warn'">
+            {{ s.user ? `● Terhubung (${s.user.email})` : '▲ Belum Terhubung' }}
+          </div>
+        </article>
+      </template>
+    </AppDataTable>
 
     <!-- TAB 2: RUANGAN, SHIFT & JADWAL DOKTER (1 Tabel Tunggal dengan Mode Switcher) -->
-    <div v-else-if="activeTab === 'schedules'" class="card tbl-card">
-      <div class="tbl-card-head">
-        <div class="tbl-card-head-left">
-          <h3>{{ scheduleViewMode === 'live' ? 'Dokter Praktik Hari Ini & Kuota Live' : 'Semua Jadwal Praktik & Ruangan' }}</h3>
-        </div>
+    <AppDataTable
+      v-else-if="activeTab === 'schedules' && scheduleViewMode === 'live'"
+      title="Dokter Praktik Hari Ini & Kuota Live"
+      :badge="`${practicingToday.length} Sesi`"
+      :is-empty="practicingToday.length === 0"
+      empty-text="Belum ada sesi praktik dokter yang aktif hari ini."
+      :shown-count="practicingToday.length"
+      :total-count="practicingToday.length"
+      item-label="sesi praktik hari ini"
+    >
+      <template #head-actions>
         <div class="tbl-mode-pills" role="tablist">
           <button
             type="button"
@@ -895,123 +879,299 @@ onUnmounted(() => {
             Jadwal Mingguan ({{ filteredSchedules.length }})
           </button>
         </div>
-      </div>
+      </template>
 
-      <div class="tbl-filter-bar">
-        <template v-if="scheduleViewMode === 'weekly'">
-          <span class="tbl-filter-label"><Filter :size="12" /> Filter</span>
-          <select v-model="scheduleFilter.day_of_week" class="tbl-filter-select">
-            <option value="">Semua Hari</option>
-            <option v-for="(label, day) in dayNames" :key="day" :value="String(day)">{{ label }}</option>
-          </select>
-          <select v-model="scheduleFilter.unit_id" class="tbl-filter-select">
-            <option value="">Semua Unit / Poli</option>
-            <option v-for="u in poliUnits" :key="u.id" :value="String(u.id)">{{ u.name }}</option>
-          </select>
-          <button
-            v-if="scheduleFilter.day_of_week || scheduleFilter.unit_id"
-            type="button"
-            class="tbl-filter-reset"
-            @click="scheduleFilter.day_of_week = ''; scheduleFilter.unit_id = ''"
-          >
-            Reset
+      <template #filters>
+        <div class="tbl-filter-bar">
+          <span class="sub" style="margin:0">Menampilkan kuota reservasi &amp; kiosk aktif untuk praktik hari ini.</span>
+          <button type="button" class="tbl-reload-btn" style="margin-left:auto" :disabled="loading" title="Muat ulang data" @click="loadAll">
+            <RefreshCw :size="13" :class="{ 'spin-icon': loading }" />
+            <span>Muat Ulang</span>
           </button>
-        </template>
-        <span v-else class="sub" style="margin:0">Menampilkan kuota reservasi &amp; kiosk aktif untuk praktik hari ini.</span>
-        <button type="button" class="tbl-reload-btn" :disabled="loading" title="Muat ulang data" @click="loadAll">
-          <RefreshCw :size="13" :class="{ 'spin-icon': loading }" />
-          <span>Muat Ulang</span>
-        </button>
-      </div>
+        </div>
+      </template>
 
-      <div v-if="scheduleViewMode === 'live'" class="tbl-scroll-box">
-        <table class="tbl tbl-desktop">
-          <thead><tr><th>Dokter &amp; Poli</th><th>Ruangan &amp; Jam</th><th>Kuota Reservasi</th><th>Kuota Kiosk</th><th>Expired Dialihkan</th></tr></thead>
-          <tbody>
-            <tr v-for="p in practicingToday" :key="p.id">
-              <td><strong>{{ p.staff?.name }}</strong><div class="sub">{{ p.unit?.name }} · SIP: {{ p.staff?.sip_status }}</div></td>
-              <td>{{ p.room?.name || '-' }}<div class="sub mono-num">{{ p.start_time }} - {{ p.end_time }}</div></td>
-              <td class="mono-num">{{ p.available_reservation_slots }} / {{ p.reservation_quota }}</td>
-              <td><span class="pill-badge" :data-tone="p.available_walkin_slots > 0 ? 'mint' : 'pink'">{{ p.available_walkin_slots }} / {{ p.walkin_quota }}</span></td>
-              <td>{{ p.expired_released_slots }} slot</td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="m-card-list">
-          <article v-for="p in practicingToday" :key="`mp-${p.id}`" class="m-card">
-            <div class="m-card-head">
-              <div>
-                <strong>{{ p.staff?.name }}</strong>
-                <span class="m-card-sub">{{ p.unit?.name }} · {{ p.room?.name || '-' }}</span>
-              </div>
-              <span class="pill-badge" :data-tone="p.available_walkin_slots > 0 ? 'mint' : 'pink'">Kiosk {{ p.available_walkin_slots }}/{{ p.walkin_quota }}</span>
-            </div>
-            <div class="m-card-rows">
-              <div class="m-card-row"><span>Jam Praktik</span><strong class="mono-num">{{ p.start_time }} - {{ p.end_time }}</strong></div>
-              <div class="m-card-row"><span>Kuota Reservasi</span><strong class="mono-num">{{ p.available_reservation_slots }} / {{ p.reservation_quota }}</strong></div>
-            </div>
-          </article>
-        </div>
-        <div class="tbl-scroll-footer">
-          <span>Menampilkan {{ practicingToday.length }} sesi praktik hari ini</span>
-          <span>Semua data ditampilkan</span>
-        </div>
-      </div>
+      <template #head>
+        <tr><th>Dokter &amp; Poli</th><th>Ruangan &amp; Jam</th><th>Kuota Reservasi</th><th>Kuota Kiosk</th><th>Expired Dialihkan</th></tr>
+      </template>
 
-      <div v-else class="tbl-scroll-box">
-        <table class="tbl tbl-desktop">
-          <thead><tr><th>Hari &amp; Jam</th><th>Ruangan</th><th>Dokter</th><th>Poli</th><th>Kuota (Res / Kiosk)</th><th>Tenggang</th><th>Aksi</th></tr></thead>
-          <tbody>
-            <tr v-for="sc in scheduleSlice.visibleItems.value" :key="sc.id">
-              <td><strong>{{ dayNames[sc.day_of_week] }}</strong><div class="sub mono-num">{{ sc.start_time }} - {{ sc.end_time }}</div></td>
-              <td><span class="pill-badge" data-tone="mint">{{ sc.room?.name || '-' }}</span></td>
-              <td>{{ sc.staff?.name }}</td>
-              <td>{{ sc.unit?.name }}</td>
-              <td class="mono-num">{{ sc.reservation_quota }} / {{ sc.walkin_quota }}</td>
-              <td>{{ sc.reservation_grace_minutes }} mnt</td>
-              <td><AppButton v-if="hasPermission('hris.manage')" variant="danger" size="sm" @click="removeSchedule(sc)">Hapus</AppButton></td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="m-card-list">
-          <article v-for="sc in scheduleSlice.visibleItems.value" :key="`msc-${sc.id}`" class="m-card">
-            <div class="m-card-head">
-              <div>
-                <strong>{{ sc.staff?.name }}</strong>
-                <span class="m-card-sub">{{ dayNames[sc.day_of_week] }} · {{ sc.start_time }} - {{ sc.end_time }}</span>
-              </div>
-              <span class="pill-badge" data-tone="mint">{{ sc.room?.name || '-' }}</span>
+      <template #body>
+        <tr v-for="p in practicingToday" :key="p.id">
+          <td><strong>{{ p.staff?.name }}</strong><div class="sub">{{ p.unit?.name }} · SIP: {{ p.staff?.sip_status }}</div></td>
+          <td>{{ p.room?.name || '-' }}<div class="sub mono-num">{{ p.start_time }} - {{ p.end_time }}</div></td>
+          <td class="mono-num">{{ p.available_reservation_slots }} / {{ p.reservation_quota }}</td>
+          <td><span class="pill-badge" :data-tone="p.available_walkin_slots > 0 ? 'mint' : 'pink'">{{ p.available_walkin_slots }} / {{ p.walkin_quota }}</span></td>
+          <td>{{ p.expired_released_slots }} slot</td>
+        </tr>
+      </template>
+
+      <template #mobile>
+        <article v-for="p in practicingToday" :key="`mp-${p.id}`" class="m-card">
+          <div class="m-card-head">
+            <div>
+              <strong>{{ p.staff?.name }}</strong>
+              <span class="m-card-sub">{{ p.unit?.name }} · {{ p.room?.name || '-' }}</span>
             </div>
-            <div class="m-card-rows">
-              <div class="m-card-row"><span>Poli</span><span>{{ sc.unit?.name }}</span></div>
-              <div class="m-card-row"><span>Kuota (Res / Kiosk)</span><span class="mono-num">{{ sc.reservation_quota }} / {{ sc.walkin_quota }}</span></div>
-            </div>
-            <div v-if="hasPermission('hris.manage')" class="m-card-actions">
-              <AppButton variant="danger" size="sm" @click="removeSchedule(sc)">Hapus Jadwal</AppButton>
-            </div>
-          </article>
+            <span class="pill-badge" :data-tone="p.available_walkin_slots > 0 ? 'mint' : 'pink'">Kiosk {{ p.available_walkin_slots }}/{{ p.walkin_quota }}</span>
+          </div>
+          <div class="m-card-rows">
+            <div class="m-card-row"><span>Jam Praktik</span><strong class="mono-num">{{ p.start_time }} - {{ p.end_time }}</strong></div>
+            <div class="m-card-row"><span>Kuota Reservasi</span><strong class="mono-num">{{ p.available_reservation_slots }} / {{ p.reservation_quota }}</strong></div>
+          </div>
+        </article>
+      </template>
+    </AppDataTable>
+
+    <AppDataTable
+      v-else-if="activeTab === 'schedules'"
+      title="Semua Jadwal Praktik & Ruangan"
+      :badge="`${filteredSchedules.length} Jadwal`"
+      :is-empty="scheduleSlice.visibleItems.value.length === 0"
+      empty-text="Tidak ada jadwal praktik yang cocok dengan filter."
+      :shown-count="scheduleSlice.shownCount.value"
+      :total-count="scheduleSlice.totalCount.value"
+      :has-more="scheduleSlice.hasMore.value"
+      item-label="jadwal"
+      :set-sentinel="(el) => (scheduleSlice.sentinelRef.value = el)"
+    >
+      <template #head-actions>
+        <div class="tbl-mode-pills" role="tablist">
+          <button
+            type="button"
+            class="tbl-mode-pill"
+            :class="{ active: scheduleViewMode === 'live' }"
+            @click="scheduleViewMode = 'live'"
+          >
+            Kuota Live Hari Ini ({{ practicingToday.length }})
+          </button>
+          <button
+            type="button"
+            class="tbl-mode-pill"
+            :class="{ active: scheduleViewMode === 'weekly' }"
+            @click="scheduleViewMode = 'weekly'"
+          >
+            Jadwal Mingguan ({{ filteredSchedules.length }})
+          </button>
         </div>
-        <div :ref="(el) => (scheduleSlice.sentinelRef.value = el as HTMLElement | null)" class="tbl-scroll-footer">
-          <span>Menampilkan {{ scheduleSlice.shownCount.value }} dari {{ scheduleSlice.totalCount.value }} jadwal</span>
-          <span v-if="scheduleSlice.hasMore.value">Scroll ke bawah untuk memuat berikutnya...</span>
-          <span v-else>Semua data ditampilkan</span>
-        </div>
-      </div>
-    </div>
+      </template>
+
+      <template #filters>
+        <AppFilterBar
+          :has-active="Boolean(scheduleFilter.day_of_week || scheduleFilter.unit_id)"
+          :loading="loading"
+          @reset="scheduleFilter.day_of_week = ''; scheduleFilter.unit_id = ''"
+          @reload="loadAll"
+        >
+          <AppSelect
+            v-model="scheduleFilter.day_of_week"
+            variant="filter"
+            prefix-label="Hari"
+            :options="[
+              { value: '', label: 'Semua' },
+              ...Object.entries(dayNames).map(([day, label]) => ({ value: String(day), label })),
+            ]"
+          />
+          <AppSelect
+            v-model="scheduleFilter.unit_id"
+            variant="filter"
+            prefix-label="Unit / Poli"
+            :options="[
+              { value: '', label: 'Semua' },
+              ...poliUnits.map((u) => ({ value: String(u.id), label: u.name })),
+            ]"
+          />
+        </AppFilterBar>
+      </template>
+
+      <template #head>
+        <tr><th>Hari &amp; Jam</th><th>Ruangan</th><th>Dokter</th><th>Poli</th><th>Kuota (Res / Kiosk)</th><th>Tenggang</th><th>Aksi</th></tr>
+      </template>
+
+      <template #body>
+        <tr v-for="sc in scheduleSlice.visibleItems.value" :key="sc.id">
+          <td><strong>{{ dayNames[sc.day_of_week] }}</strong><div class="sub mono-num">{{ sc.start_time }} - {{ sc.end_time }}</div></td>
+          <td><span class="pill-badge" data-tone="mint">{{ sc.room?.name || '-' }}</span></td>
+          <td>{{ sc.staff?.name }}</td>
+          <td>{{ sc.unit?.name }}</td>
+          <td class="mono-num">{{ sc.reservation_quota }} / {{ sc.walkin_quota }}</td>
+          <td>{{ sc.reservation_grace_minutes }} mnt</td>
+          <td><AppButton v-if="hasPermission('hris.manage')" variant="danger" size="sm" @click="removeSchedule(sc)">Hapus</AppButton></td>
+        </tr>
+      </template>
+
+      <template #mobile>
+        <article v-for="sc in scheduleSlice.visibleItems.value" :key="`msc-${sc.id}`" class="m-card">
+          <div class="m-card-head">
+            <div>
+              <strong>{{ sc.staff?.name }}</strong>
+              <span class="m-card-sub">{{ dayNames[sc.day_of_week] }} · {{ sc.start_time }} - {{ sc.end_time }}</span>
+            </div>
+            <span class="pill-badge" data-tone="mint">{{ sc.room?.name || '-' }}</span>
+          </div>
+          <div class="m-card-rows">
+            <div class="m-card-row"><span>Poli</span><span>{{ sc.unit?.name }}</span></div>
+            <div class="m-card-row"><span>Kuota (Res / Kiosk)</span><span class="mono-num">{{ sc.reservation_quota }} / {{ sc.walkin_quota }}</span></div>
+          </div>
+          <div v-if="hasPermission('hris.manage')" class="m-card-actions">
+            <AppButton variant="danger" size="sm" @click="removeSchedule(sc)">Hapus Jadwal</AppButton>
+          </div>
+        </article>
+      </template>
+    </AppDataTable>
 
     <!-- TAB 3: FASKES, UNIT & SALURAN ANTREAN (1 Fokus per Layar) -->
+    <AppDataTable
+      v-else-if="activeTab === 'facility' && facilityViewMode === 'units'"
+      title="Daftar Unit Layanan"
+      :badge="`${filteredUnits.length} Unit`"
+      :is-empty="unitSlice.visibleItems.value.length === 0"
+      empty-text="Tidak ada unit layanan yang cocok."
+      :shown-count="unitSlice.shownCount.value"
+      :total-count="unitSlice.totalCount.value"
+      :has-more="unitSlice.hasMore.value"
+      item-label="unit"
+      :set-sentinel="(el) => (unitSlice.sentinelRef.value = el)"
+    >
+      <template #head-actions>
+        <div class="tbl-mode-pills" role="tablist">
+          <button type="button" class="tbl-mode-pill" :class="{ active: facilityViewMode === 'units' }" @click="facilityViewMode = 'units'">
+            Unit Layanan ({{ filteredUnits.length }})
+          </button>
+          <button type="button" class="tbl-mode-pill" :class="{ active: facilityViewMode === 'channels' }" @click="facilityViewMode = 'channels'">
+            Saluran Antrean ({{ filteredChannels.length }})
+          </button>
+          <button type="button" class="tbl-mode-pill" :class="{ active: facilityViewMode === 'identity' }" @click="facilityViewMode = 'identity'">
+            Identitas Faskes
+          </button>
+        </div>
+      </template>
+
+      <template #filters>
+        <AppFilterBar
+          :has-active="Boolean(unitStatusFilter)"
+          :loading="loading"
+          @reset="unitStatusFilter = ''"
+          @reload="loadAll"
+        >
+          <AppSelect
+            v-model="unitStatusFilter"
+            variant="filter"
+            prefix-label="Status"
+            :options="[
+              { value: '', label: 'Semua' },
+              { value: 'active', label: 'Aktif' },
+              { value: 'inactive', label: 'Nonaktif' },
+            ]"
+          />
+        </AppFilterBar>
+      </template>
+
+      <template #head>
+        <tr><th>Kode</th><th>Nama</th><th>Prefix</th><th>Lokasi</th><th>Status</th><th>Aksi</th></tr>
+      </template>
+
+      <template #body>
+        <tr v-for="u in unitSlice.visibleItems.value" :key="u.id">
+          <td><code>{{ u.code }}</code></td>
+          <td><strong>{{ u.name }}</strong></td>
+          <td class="mono-num">{{ u.queue_prefix }}</td>
+          <td>{{ u.floor_label }}</td>
+          <td><span class="pill-badge" :data-tone="u.is_active ? 'mint' : 'pink'">{{ u.is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
+          <td><AppButton v-if="hasPermission('hris.manage')" variant="secondary" size="sm" @click="toggleUnitActive(u)">{{ u.is_active ? 'Nonaktifkan' : 'Aktifkan' }}</AppButton></td>
+        </tr>
+      </template>
+
+      <template #mobile>
+        <article v-for="u in unitSlice.visibleItems.value" :key="`mu-${u.id}`" class="m-card">
+          <div class="m-card-head">
+            <div>
+              <strong>{{ u.name }}</strong>
+              <span class="m-card-sub"><code>{{ u.code }}</code> · Prefix {{ u.queue_prefix }}</span>
+            </div>
+            <span class="pill-badge" :data-tone="u.is_active ? 'mint' : 'pink'">{{ u.is_active ? 'Aktif' : 'Nonaktif' }}</span>
+          </div>
+          <div class="m-card-sub">{{ u.floor_label }}</div>
+          <div v-if="hasPermission('hris.manage')" class="m-card-actions">
+            <AppButton variant="secondary" size="sm" @click="toggleUnitActive(u)">{{ u.is_active ? 'Nonaktifkan' : 'Aktifkan' }}</AppButton>
+          </div>
+        </article>
+      </template>
+    </AppDataTable>
+
+    <AppDataTable
+      v-else-if="activeTab === 'facility' && facilityViewMode === 'channels'"
+      title="Saluran Antrean"
+      :badge="`${filteredChannels.length} Saluran`"
+      :is-empty="channelSlice.visibleItems.value.length === 0"
+      empty-text="Tidak ada saluran antrean yang cocok."
+      :shown-count="channelSlice.shownCount.value"
+      :total-count="channelSlice.totalCount.value"
+      :has-more="channelSlice.hasMore.value"
+      item-label="saluran"
+      :set-sentinel="(el) => (channelSlice.sentinelRef.value = el)"
+    >
+      <template #head-actions>
+        <div class="tbl-mode-pills" role="tablist">
+          <button type="button" class="tbl-mode-pill" :class="{ active: facilityViewMode === 'units' }" @click="facilityViewMode = 'units'">
+            Unit Layanan ({{ filteredUnits.length }})
+          </button>
+          <button type="button" class="tbl-mode-pill" :class="{ active: facilityViewMode === 'channels' }" @click="facilityViewMode = 'channels'">
+            Saluran Antrean ({{ filteredChannels.length }})
+          </button>
+          <button type="button" class="tbl-mode-pill" :class="{ active: facilityViewMode === 'identity' }" @click="facilityViewMode = 'identity'">
+            Identitas Faskes
+          </button>
+        </div>
+      </template>
+
+      <template #filters>
+        <AppFilterBar
+          :has-active="Boolean(channelCategoryFilter)"
+          :loading="loading"
+          @reset="channelCategoryFilter = ''"
+          @reload="loadAll"
+        >
+          <AppSelect
+            v-model="channelCategoryFilter"
+            variant="filter"
+            prefix-label="Kategori"
+            :options="[
+              { value: '', label: 'Semua' },
+              { value: 'general', label: 'General' },
+              { value: 'consultation', label: 'Consultation' },
+              { value: 'supporting', label: 'Supporting' },
+            ]"
+          />
+        </AppFilterBar>
+      </template>
+
+      <template #head>
+        <tr><th>Prefix &amp; Nama</th><th>Kategori</th><th>Aturan</th></tr>
+      </template>
+
+      <template #body>
+        <tr v-for="c in channelSlice.visibleItems.value" :key="c.id">
+          <td><code>{{ c.prefix }}</code> · <strong>{{ c.name }}</strong></td>
+          <td><span class="pill-badge" :data-tone="c.category === 'general' ? 'yellow' : (c.category === 'consultation' ? 'blue' : 'mint')">{{ c.category }}</span></td>
+          <td class="sub">{{ c.requires_identity ? 'Wajib RM/NIK' : 'Bebas' }} · {{ c.requires_doctor_schedule ? 'Wajib Jadwal' : 'Non-Jadwal' }}</td>
+        </tr>
+      </template>
+
+      <template #mobile>
+        <article v-for="c in channelSlice.visibleItems.value" :key="`mc-${c.id}`" class="m-card">
+          <div class="m-card-head">
+            <div><code>{{ c.prefix }}</code> · <strong>{{ c.name }}</strong></div>
+            <span class="pill-badge" :data-tone="c.category === 'general' ? 'yellow' : (c.category === 'consultation' ? 'blue' : 'mint')">{{ c.category }}</span>
+          </div>
+          <div class="m-card-sub">{{ c.requires_identity ? 'Wajib RM/NIK' : 'Bebas' }} · {{ c.requires_doctor_schedule ? 'Wajib Jadwal' : 'Non-Jadwal' }}</div>
+        </article>
+      </template>
+    </AppDataTable>
+
     <div v-else-if="activeTab === 'facility'" class="card tbl-card">
       <div class="tbl-card-head">
         <div class="tbl-card-head-left">
-          <h3>
-            {{
-              facilityViewMode === 'units'
-                ? 'Daftar Unit Layanan'
-                : facilityViewMode === 'channels'
-                  ? 'Saluran Antrean'
-                  : 'Identitas Faskes & Kebijakan Klinis'
-            }}
-          </h3>
+          <h3>Identitas Faskes &amp; Kebijakan Klinis</h3>
         </div>
         <div class="tbl-mode-pills" role="tablist">
           <button type="button" class="tbl-mode-pill" :class="{ active: facilityViewMode === 'units' }" @click="facilityViewMode = 'units'">
@@ -1026,101 +1186,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <template v-if="facilityViewMode === 'units'">
-        <div class="tbl-filter-bar">
-          <span class="tbl-filter-label"><Filter :size="12" /> Filter</span>
-          <select v-model="unitStatusFilter" class="tbl-filter-select">
-            <option value="">Semua Status</option>
-            <option value="active">Aktif</option>
-            <option value="inactive">Nonaktif</option>
-          </select>
-          <AppButton v-if="unitStatusFilter" variant="danger" size="sm" @click="unitStatusFilter = ''">Reset</AppButton>
-          <button type="button" class="tbl-reload-btn" :disabled="loading" title="Muat ulang data" @click="loadAll">
-            <RefreshCw :size="13" :class="{ 'spin-icon': loading }" />
-            <span>Muat Ulang</span>
-          </button>
-        </div>
-        <div class="tbl-scroll-box">
-          <table class="tbl tbl-desktop">
-            <thead><tr><th>Kode</th><th>Nama</th><th>Prefix</th><th>Lokasi</th><th>Status</th><th>Aksi</th></tr></thead>
-            <tbody>
-              <tr v-for="u in unitSlice.visibleItems.value" :key="u.id">
-                <td><code>{{ u.code }}</code></td>
-                <td><strong>{{ u.name }}</strong></td>
-                <td class="mono-num">{{ u.queue_prefix }}</td>
-                <td>{{ u.floor_label }}</td>
-                <td><span class="pill-badge" :data-tone="u.is_active ? 'mint' : 'pink'">{{ u.is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
-                <td><AppButton v-if="hasPermission('hris.manage')" variant="secondary" size="sm" @click="toggleUnitActive(u)">{{ u.is_active ? 'Nonaktifkan' : 'Aktifkan' }}</AppButton></td>
-              </tr>
-            </tbody>
-          </table>
-          <div class="m-card-list">
-            <article v-for="u in unitSlice.visibleItems.value" :key="`mu-${u.id}`" class="m-card">
-              <div class="m-card-head">
-                <div>
-                  <strong>{{ u.name }}</strong>
-                  <span class="m-card-sub"><code>{{ u.code }}</code> · Prefix {{ u.queue_prefix }}</span>
-                </div>
-                <span class="pill-badge" :data-tone="u.is_active ? 'mint' : 'pink'">{{ u.is_active ? 'Aktif' : 'Nonaktif' }}</span>
-              </div>
-              <div class="m-card-sub">{{ u.floor_label }}</div>
-              <div v-if="hasPermission('hris.manage')" class="m-card-actions">
-                <AppButton variant="secondary" size="sm" @click="toggleUnitActive(u)">{{ u.is_active ? 'Nonaktifkan' : 'Aktifkan' }}</AppButton>
-              </div>
-            </article>
-          </div>
-          <div :ref="(el) => (unitSlice.sentinelRef.value = el as HTMLElement | null)" class="tbl-scroll-footer">
-            <span>Menampilkan {{ unitSlice.shownCount.value }} dari {{ unitSlice.totalCount.value }} unit</span>
-            <span v-if="unitSlice.hasMore.value">Scroll ke bawah untuk memuat berikutnya...</span>
-            <span v-else>Semua data ditampilkan</span>
-          </div>
-        </div>
-      </template>
-
-      <template v-else-if="facilityViewMode === 'channels'">
-        <div class="tbl-filter-bar">
-          <span class="tbl-filter-label"><Filter :size="12" /> Filter</span>
-          <select v-model="channelCategoryFilter" class="tbl-filter-select">
-            <option value="">Semua Kategori</option>
-            <option value="general">General</option>
-            <option value="consultation">Consultation</option>
-            <option value="supporting">Supporting</option>
-          </select>
-          <AppButton v-if="channelCategoryFilter" variant="danger" size="sm" @click="channelCategoryFilter = ''">Reset</AppButton>
-          <button type="button" class="tbl-reload-btn" :disabled="loading" title="Muat ulang data" @click="loadAll">
-            <RefreshCw :size="13" :class="{ 'spin-icon': loading }" />
-            <span>Muat Ulang</span>
-          </button>
-        </div>
-        <div class="tbl-scroll-box">
-          <table class="tbl tbl-desktop">
-            <thead><tr><th>Prefix &amp; Nama</th><th>Kategori</th><th>Aturan</th></tr></thead>
-            <tbody>
-              <tr v-for="c in channelSlice.visibleItems.value" :key="c.id">
-                <td><code>{{ c.prefix }}</code> · <strong>{{ c.name }}</strong></td>
-                <td><span class="pill-badge" :data-tone="c.category === 'general' ? 'yellow' : (c.category === 'consultation' ? 'blue' : 'mint')">{{ c.category }}</span></td>
-                <td class="sub">{{ c.requires_identity ? 'Wajib RM/NIK' : 'Bebas' }} · {{ c.requires_doctor_schedule ? 'Wajib Jadwal' : 'Non-Jadwal' }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <div class="m-card-list">
-            <article v-for="c in channelSlice.visibleItems.value" :key="`mc-${c.id}`" class="m-card">
-              <div class="m-card-head">
-                <div><code>{{ c.prefix }}</code> · <strong>{{ c.name }}</strong></div>
-                <span class="pill-badge" :data-tone="c.category === 'general' ? 'yellow' : (c.category === 'consultation' ? 'blue' : 'mint')">{{ c.category }}</span>
-              </div>
-              <div class="m-card-sub">{{ c.requires_identity ? 'Wajib RM/NIK' : 'Bebas' }} · {{ c.requires_doctor_schedule ? 'Wajib Jadwal' : 'Non-Jadwal' }}</div>
-            </article>
-          </div>
-          <div :ref="(el) => (channelSlice.sentinelRef.value = el as HTMLElement | null)" class="tbl-scroll-footer">
-            <span>Menampilkan {{ channelSlice.shownCount.value }} dari {{ channelSlice.totalCount.value }} saluran</span>
-            <span v-if="channelSlice.hasMore.value">Scroll ke bawah untuk memuat berikutnya...</span>
-            <span v-else>Semua data ditampilkan</span>
-          </div>
-        </div>
-      </template>
-
-      <form v-else-if="hasPermission('hris.manage')" class="card form-stack" style="border-radius:0 0 4px 4px;border-top:0" @submit.prevent="saveFacility">
+      <form v-if="hasPermission('hris.manage')" class="card form-stack" style="border-radius:0 0 6px 6px;border-top:0" @submit.prevent="saveFacility">
         <div class="card-head">
           <span class="sub" style="margin:0">Identitas instansi &amp; kebijakan klinis untuk header cetak.</span>
           <span class="pill-badge" data-tone="blue"><ShieldCheck :size="12" /> Header Cetak</span>
@@ -1136,87 +1202,95 @@ onUnmounted(() => {
           </label>
         </div>
         <label>Catatan Footer Struk/Kwitansi<input v-model.trim="facilityForm.receipt_footer" /></label>
-        <label class="inline-check">
-          <input v-model="facilityForm.require_initial_assessment_before_soap" type="checkbox" />
-          Wajibkan Asesmen Awal (Perawat) sebelum Dokter finalisasi SOAP
-        </label>
-        <button class="btn-primary" type="submit">Simpan Pengaturan Faskes</button>
+        <AppCheckbox
+          v-model="facilityForm.require_initial_assessment_before_soap"
+          label="Wajibkan Asesmen Awal (Perawat) sebelum Dokter finalisasi SOAP"
+        />
+        <div style="display:flex;justify-content:flex-start;padding-top:4px">
+          <AppButton type="submit" variant="save">Simpan Pengaturan Faskes</AppButton>
+        </div>
       </form>
     </div>
 
     <!-- TAB 4: PRESENSI HARIAN -->
-    <div v-else class="card tbl-card">
-      <div class="tbl-card-head">
-        <div class="tbl-card-head-left">
-          <h3>Log Presensi Pegawai Hari Ini</h3>
-        </div>
-      </div>
-      <div class="tbl-filter-bar">
-        <span class="tbl-filter-label"><Filter :size="12" /> Filter</span>
-        <select v-model="attendanceFilter.status" class="tbl-filter-select">
-          <option value="">Semua Status</option>
-          <option value="present">Hadir</option>
-          <option value="late">Terlambat</option>
-          <option value="leave">Izin / Cuti</option>
-          <option value="sick">Sakit</option>
-          <option value="off">Libur</option>
-        </select>
-        <select v-model="attendanceFilter.shift_id" class="tbl-filter-select">
-          <option value="">Semua Shift</option>
-          <option v-for="sh in shifts" :key="sh.id" :value="String(sh.id)">{{ sh.name }}</option>
-        </select>
-        <button
-          v-if="attendanceFilter.status || attendanceFilter.shift_id"
-          type="button"
-          class="tbl-filter-reset"
-          @click="attendanceFilter.status = ''; attendanceFilter.shift_id = ''"
+    <AppDataTable
+      v-else
+      title="Log Presensi Pegawai Hari Ini"
+      :badge="`${filteredAttendances.length} Presensi`"
+      :is-empty="attendanceSlice.visibleItems.value.length === 0"
+      empty-text="Belum ada catatan presensi yang cocok."
+      :shown-count="attendanceSlice.shownCount.value"
+      :total-count="attendanceSlice.totalCount.value"
+      :has-more="attendanceSlice.hasMore.value"
+      item-label="presensi"
+      :set-sentinel="(el) => (attendanceSlice.sentinelRef.value = el)"
+    >
+      <template #filters>
+        <AppFilterBar
+          :has-active="Boolean(attendanceFilter.status || attendanceFilter.shift_id)"
+          :loading="loading"
+          @reset="attendanceFilter.status = ''; attendanceFilter.shift_id = ''"
+          @reload="loadAll"
         >
-          Reset
-        </button>
-        <button type="button" class="tbl-reload-btn" :disabled="loading" title="Muat ulang data" @click="loadAll">
-          <RefreshCw :size="13" :class="{ 'spin-icon': loading }" />
-          <span>Muat Ulang</span>
-        </button>
-      </div>
-      <div class="tbl-scroll-box">
-        <table class="tbl tbl-desktop">
-          <thead><tr><th>Pegawai</th><th>Shift</th><th>Check-In</th><th>Check-Out</th><th>Status</th><th>Aksi</th></tr></thead>
-          <tbody>
-            <tr v-for="a in attendanceSlice.visibleItems.value" :key="a.id">
-              <td><strong>{{ a.staff?.name }}</strong><div class="sub">{{ a.staff?.unit?.name || '-' }}</div></td>
-              <td>{{ a.shift?.name || '-' }}</td>
-              <td class="mono-num">{{ a.check_in_at ? new Date(a.check_in_at).toLocaleTimeString('id-ID') : '-' }}</td>
-              <td class="mono-num">{{ a.check_out_at ? new Date(a.check_out_at).toLocaleTimeString('id-ID') : '-' }}</td>
-              <td><span class="pill-badge" :data-tone="a.status === 'present' ? 'mint' : 'yellow'">{{ a.status }}</span></td>
-              <td><AppButton v-if="!a.check_out_at && a.check_in_at && hasPermission('hris.manage')" variant="secondary" size="sm" @click="checkOutStaff(a)">Check-Out</AppButton></td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="m-card-list">
-          <article v-for="a in attendanceSlice.visibleItems.value" :key="`ma-${a.id}`" class="m-card">
-            <div class="m-card-head">
-              <div>
-                <strong>{{ a.staff?.name }}</strong>
-                <span class="m-card-sub">{{ a.staff?.unit?.name || '-' }} · {{ a.shift?.name || '-' }}</span>
-              </div>
-              <span class="pill-badge" :data-tone="a.status === 'present' ? 'mint' : 'yellow'">{{ a.status }}</span>
+          <AppSelect
+            v-model="attendanceFilter.status"
+            variant="filter"
+            prefix-label="Status"
+            :options="[
+              { value: '', label: 'Semua' },
+              { value: 'present', label: 'Hadir' },
+              { value: 'late', label: 'Terlambat' },
+              { value: 'leave', label: 'Izin / Cuti' },
+              { value: 'sick', label: 'Sakit' },
+              { value: 'off', label: 'Libur' },
+            ]"
+          />
+          <AppSelect
+            v-model="attendanceFilter.shift_id"
+            variant="filter"
+            prefix-label="Shift"
+            :options="[
+              { value: '', label: 'Semua' },
+              ...shifts.map((sh) => ({ value: String(sh.id), label: sh.name })),
+            ]"
+          />
+        </AppFilterBar>
+      </template>
+
+      <template #head>
+        <tr><th>Pegawai</th><th>Shift</th><th>Check-In</th><th>Check-Out</th><th>Status</th><th>Aksi</th></tr>
+      </template>
+
+      <template #body>
+        <tr v-for="a in attendanceSlice.visibleItems.value" :key="a.id">
+          <td><strong>{{ a.staff?.name }}</strong><div class="sub">{{ a.staff?.unit?.name || '-' }}</div></td>
+          <td>{{ a.shift?.name || '-' }}</td>
+          <td class="mono-num">{{ a.check_in_at ? new Date(a.check_in_at).toLocaleTimeString('id-ID') : '-' }}</td>
+          <td class="mono-num">{{ a.check_out_at ? new Date(a.check_out_at).toLocaleTimeString('id-ID') : '-' }}</td>
+          <td><span class="pill-badge" :data-tone="a.status === 'present' ? 'mint' : 'yellow'">{{ a.status }}</span></td>
+          <td><AppButton v-if="!a.check_out_at && a.check_in_at && hasPermission('hris.manage')" variant="secondary" size="sm" @click="checkOutStaff(a)">Check-Out</AppButton></td>
+        </tr>
+      </template>
+
+      <template #mobile>
+        <article v-for="a in attendanceSlice.visibleItems.value" :key="`ma-${a.id}`" class="m-card">
+          <div class="m-card-head">
+            <div>
+              <strong>{{ a.staff?.name }}</strong>
+              <span class="m-card-sub">{{ a.staff?.unit?.name || '-' }} · {{ a.shift?.name || '-' }}</span>
             </div>
-            <div class="m-card-rows">
-              <div class="m-card-row"><span>Check-In</span><span class="mono-num">{{ a.check_in_at ? new Date(a.check_in_at).toLocaleTimeString('id-ID') : '-' }}</span></div>
-              <div class="m-card-row"><span>Check-Out</span><span class="mono-num">{{ a.check_out_at ? new Date(a.check_out_at).toLocaleTimeString('id-ID') : '-' }}</span></div>
-            </div>
-            <div v-if="!a.check_out_at && a.check_in_at && hasPermission('hris.manage')" class="m-card-actions">
-              <AppButton variant="secondary" size="sm" @click="checkOutStaff(a)">Check-Out</AppButton>
-            </div>
-          </article>
-        </div>
-        <div :ref="(el) => (attendanceSlice.sentinelRef.value = el as HTMLElement | null)" class="tbl-scroll-footer">
-          <span>Menampilkan {{ attendanceSlice.shownCount.value }} dari {{ attendanceSlice.totalCount.value }} presensi</span>
-          <span v-if="attendanceSlice.hasMore.value">Scroll ke bawah untuk memuat berikutnya...</span>
-          <span v-else>Semua data ditampilkan</span>
-        </div>
-      </div>
-    </div>
+            <span class="pill-badge" :data-tone="a.status === 'present' ? 'mint' : 'yellow'">{{ a.status }}</span>
+          </div>
+          <div class="m-card-rows">
+            <div class="m-card-row"><span>Check-In</span><span class="mono-num">{{ a.check_in_at ? new Date(a.check_in_at).toLocaleTimeString('id-ID') : '-' }}</span></div>
+            <div class="m-card-row"><span>Check-Out</span><span class="mono-num">{{ a.check_out_at ? new Date(a.check_out_at).toLocaleTimeString('id-ID') : '-' }}</span></div>
+          </div>
+          <div v-if="!a.check_out_at && a.check_in_at && hasPermission('hris.manage')" class="m-card-actions">
+            <AppButton variant="secondary" size="sm" @click="checkOutStaff(a)">Check-Out</AppButton>
+          </div>
+        </article>
+      </template>
+    </AppDataTable>
 
     <AppModal
       :open="Boolean(detailStaff)"

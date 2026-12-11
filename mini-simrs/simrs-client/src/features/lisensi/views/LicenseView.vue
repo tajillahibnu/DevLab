@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 import { KeyRound, RefreshCw, ShieldCheck, Upload } from 'lucide-vue-next';
-import { AppSelect, AppTextArea, AppTextField } from '@/components/ui';
+import { AppDataTable, AppSelect, AppTextArea, AppTextField } from '@/components/ui';
 import { apiFetch, refreshPrintStatus } from '@/lib/api';
 
 const statusData = ref<any>(null);
@@ -183,14 +183,48 @@ onMounted(loadAll);
     </div>
 
     <div class="two-col">
-      <div class="card">
-        <h3>Riwayat Saldo Lokal</h3>
-        <table class="tbl"><thead><tr><th>Event</th><th>Delta</th><th>Saldo</th><th>Catatan</th></tr></thead><tbody><tr v-for="l in ledgers" :key="l.id"><td><code>{{ l.event_type }}</code></td><td class="mono-num">{{ l.delta }}</td><td class="mono-num">{{ l.balance_before }} → {{ l.balance_after }}</td><td>{{ l.note }}</td></tr></tbody></table>
-      </div>
-      <div class="card">
-        <h3>Antrean Sinkronisasi Outbox</h3>
-        <table class="tbl"><thead><tr><th>Kunjungan</th><th>Status</th><th>Attempts</th></tr></thead><tbody><tr v-for="o in outbox" :key="o.id"><td><code>{{ o.idempotency_key }}</code></td><td><span class="pill-badge" :data-tone="o.status === 'synced' ? 'mint' : 'yellow'">{{ o.status }}</span></td><td class="mono-num">{{ o.attempts }}</td></tr></tbody></table>
-      </div>
+      <AppDataTable
+        title="Riwayat Saldo Lokal"
+        :badge="`${ledgers.length} Entri`"
+        :is-empty="ledgers.length === 0"
+        empty-text="Belum ada riwayat mutasi saldo."
+        :shown-count="ledgers.length"
+        :total-count="ledgers.length"
+        item-label="mutasi"
+      >
+        <template #head>
+          <tr><th>Event</th><th>Delta</th><th>Saldo</th><th>Catatan</th></tr>
+        </template>
+        <template #body>
+          <tr v-for="l in ledgers" :key="l.id">
+            <td><code>{{ l.event_type }}</code></td>
+            <td class="mono-num">{{ l.delta }}</td>
+            <td class="mono-num">{{ l.balance_before }} → {{ l.balance_after }}</td>
+            <td>{{ l.note }}</td>
+          </tr>
+        </template>
+      </AppDataTable>
+
+      <AppDataTable
+        title="Antrean Sinkronisasi Outbox"
+        :badge="`${outbox.length} Item`"
+        :is-empty="outbox.length === 0"
+        empty-text="Antrean sinkronisasi kosong."
+        :shown-count="outbox.length"
+        :total-count="outbox.length"
+        item-label="item"
+      >
+        <template #head>
+          <tr><th>Kunjungan</th><th>Status</th><th>Attempts</th></tr>
+        </template>
+        <template #body>
+          <tr v-for="o in outbox" :key="o.id">
+            <td><code>{{ o.idempotency_key }}</code></td>
+            <td><span class="pill-badge" :data-tone="o.status === 'synced' ? 'mint' : 'yellow'">{{ o.status }}</span></td>
+            <td class="mono-num">{{ o.attempts }}</td>
+          </tr>
+        </template>
+      </AppDataTable>
     </div>
   </section>
 </template>

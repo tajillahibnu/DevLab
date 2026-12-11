@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ClipboardCheck, HeartPulse, Plus, Printer, RefreshCw, Search, Stethoscope, UserPlus, Users } from 'lucide-vue-next';
-import { AppModal, AppCheckbox, AppGroupField, AppSelect, AppTextArea, AppTextField } from '@/components/ui';
+import { AppCheckbox, AppDataTable, AppGroupField, AppModal, AppSelect, AppTabs, AppTextArea, AppTextField } from '@/components/ui';
 import { apiFetch, executePrint, formatIdr, hasPermission, refreshPrintStatus } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
@@ -334,55 +334,81 @@ onMounted(loadAll);
     <p v-if="notice" class="alert-ok">{{ notice }}</p>
 
     <div class="toolbar-row">
-      <div class="tab-bar">
-        <button type="button" :class="{ active: activeTab === 'encounters' }" @click="activeTab = 'encounters'">Daftar Kunjungan</button>
-        <button type="button" :class="{ active: activeTab === 'patients' }" @click="activeTab = 'patients'">Master Pasien (RM)</button>
-      </div>
+      <AppTabs
+        v-model="activeTab"
+        :items="[
+          { value: 'encounters', label: 'Daftar Kunjungan', count: filteredEncounters.length },
+          { value: 'patients', label: 'Master Pasien (RM)', count: filteredPatients.length },
+        ]"
+        aria-label="Tab Rawat Jalan"
+      />
       <div class="row-actions">
         <div class="search-wrap"><Search :size="15" color="#7A94A6" /><input v-model.trim="searchQuery" placeholder="Cari RM, nama pasien, dokter..." /></div>
         <button type="button" class="btn-secondary" @click="loadAll"><RefreshCw :size="14" /> Refresh</button>
       </div>
     </div>
 
-    <div v-if="activeTab === 'encounters'" class="card">
-      <div class="card-head"><h3>Kunjungan Rawat Jalan ({{ filteredEncounters.length }})</h3></div>
-      <table class="tbl">
-        <thead><tr><th>No. Kunjungan</th><th>Pasien</th><th>Poli, Ruang & Dokter</th><th>Status</th><th>Asesmen & SOAP</th><th>Aksi</th></tr></thead>
-        <tbody>
-          <tr v-for="e in filteredEncounters" :key="e.id">
-            <td><code>{{ e.encounter_no }}</code></td>
-            <td><strong>{{ e.patient?.name }}</strong><div class="sub mono-num">{{ e.patient?.mrn }}</div></td>
-            <td>{{ e.unit?.name }} ({{ e.room?.name || '-' }})<div class="sub">{{ e.doctor?.name || '-' }}</div></td>
-            <td><span class="pill-badge" :data-tone="e.status === 'ready_for_doctor' ? 'blue' : (e.status === 'completed' || e.status === 'billed' ? 'mint' : 'yellow')">{{ e.status }}</span></td>
-            <td>
-              <span class="pill-badge" :data-tone="e.initial_assessment ? 'mint' : 'pink'">Asesmen: {{ e.initial_assessment ? 'Sudah' : 'Belum' }}</span>
-              <div class="sub">SOAP: {{ e.soap_note?.is_finalized ? 'Final' : 'Belum/Draft' }} · Layanan: {{ e.services?.length || 0 }}</div>
-            </td>
-            <td class="row-actions">
-              <button v-if="hasPermission('rajal.soap')" type="button" class="btn-small" @click="openAssessment(e)">Asesmen</button>
-              <button v-if="hasPermission('rajal.soap')" type="button" class="btn-small" @click="openSoap(e)">SOAP & Order</button>
-              <button type="button" class="btn-small" @click="printResume(e)"><Printer :size="12" /> Resume</button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <AppDataTable
+      v-if="activeTab === 'encounters'"
+      title="Kunjungan Rawat Jalan"
+      :badge="`${filteredEncounters.length} Kunjungan`"
+      :is-empty="filteredEncounters.length === 0"
+      empty-text="Belum ada kunjungan rawat jalan yang cocok."
+      :shown-count="filteredEncounters.length"
+      :total-count="encounters.length"
+      item-label="kunjungan"
+    >
+      <template #head-actions>
+        <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+      </template>
+      <template #head>
+        <tr><th>No. Kunjungan</th><th>Pasien</th><th>Poli, Ruang &amp; Dokter</th><th>Status</th><th>Asesmen &amp; SOAP</th><th>Aksi</th></tr>
+      </template>
+      <template #body>
+        <tr v-for="e in filteredEncounters" :key="e.id">
+          <td><code>{{ e.encounter_no }}</code></td>
+          <td><strong>{{ e.patient?.name }}</strong><div class="sub mono-num">{{ e.patient?.mrn }}</div></td>
+          <td>{{ e.unit?.name }} ({{ e.room?.name || '-' }})<div class="sub">{{ e.doctor?.name || '-' }}</div></td>
+          <td><span class="pill-badge" :data-tone="e.status === 'ready_for_doctor' ? 'blue' : (e.status === 'completed' || e.status === 'billed' ? 'mint' : 'yellow')">{{ e.status }}</span></td>
+          <td>
+            <span class="pill-badge" :data-tone="e.initial_assessment ? 'mint' : 'pink'">Asesmen: {{ e.initial_assessment ? 'Sudah' : 'Belum' }}</span>
+            <div class="sub">SOAP: {{ e.soap_note?.is_finalized ? 'Final' : 'Belum/Draft' }} · Layanan: {{ e.services?.length || 0 }}</div>
+          </td>
+          <td class="row-actions">
+            <button v-if="hasPermission('rajal.soap')" type="button" class="btn-small" @click="openAssessment(e)">Asesmen</button>
+            <button v-if="hasPermission('rajal.soap')" type="button" class="btn-small" @click="openSoap(e)">SOAP &amp; Order</button>
+            <button type="button" class="btn-small" @click="printResume(e)"><Printer :size="12" /> Resume</button>
+          </td>
+        </tr>
+      </template>
+    </AppDataTable>
 
-    <div v-else class="card">
-      <div class="card-head"><h3>Master Pasien ({{ filteredPatients.length }})</h3></div>
-      <table class="tbl">
-        <thead><tr><th>No. RM</th><th>Nama Pasien</th><th>NIK / BPJS</th><th>Tgl Lahir</th><th>Kontak</th></tr></thead>
-        <tbody>
-          <tr v-for="p in filteredPatients" :key="p.id">
-            <td><code>{{ p.mrn }}</code></td>
-            <td><strong>{{ p.name }}</strong> ({{ p.gender }})</td>
-            <td class="mono-num">NIK: {{ p.nik || '-' }}<div class="sub">BPJS: {{ p.bpjs_number || '-' }}</div></td>
-            <td class="mono-num">{{ p.birth_date || '-' }}</td>
-            <td>{{ p.phone || '-' }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <AppDataTable
+      v-else
+      title="Master Pasien"
+      :badge="`${filteredPatients.length} Pasien`"
+      :is-empty="filteredPatients.length === 0"
+      empty-text="Belum ada data pasien yang cocok."
+      :shown-count="filteredPatients.length"
+      :total-count="patients.length"
+      item-label="pasien"
+    >
+      <template #head-actions>
+        <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+      </template>
+      <template #head>
+        <tr><th>No. RM</th><th>Nama Pasien</th><th>NIK / BPJS</th><th>Tgl Lahir</th><th>Kontak</th></tr>
+      </template>
+      <template #body>
+        <tr v-for="p in filteredPatients" :key="p.id">
+          <td><code>{{ p.mrn }}</code></td>
+          <td><strong>{{ p.name }}</strong> ({{ p.gender }})</td>
+          <td class="mono-num">NIK: {{ p.nik || '-' }}<div class="sub">BPJS: {{ p.bpjs_number || '-' }}</div></td>
+          <td class="mono-num">{{ p.birth_date || '-' }}</td>
+          <td>{{ p.phone || '-' }}</td>
+        </tr>
+      </template>
+    </AppDataTable>
 
     <!-- MODALS (worklist single-column 480px HIS dialog + Group Popup pattern) -->
     <AppModal :open="showPatientModal" title="Registrasi Pasien Baru" @close="showPatientModal = false; patientGroupPopup = null">
@@ -622,10 +648,14 @@ onMounted(loadAll);
       </div>
 
       <div v-else-if="rmeGroupPopup === 'rx'" class="form-stack">
-        <div class="tab-bar">
-          <button type="button" :class="{ active: rxMode === 'standard' }" @click="rxMode = 'standard'">Obat Standar</button>
-          <button type="button" :class="{ active: rxMode === 'compound' }" @click="rxMode = 'compound'">Obat Racikan</button>
-        </div>
+        <AppTabs
+          v-model="rxMode"
+          :items="[
+            { value: 'standard', label: 'Obat Standar' },
+            { value: 'compound', label: 'Obat Racikan' },
+          ]"
+          aria-label="Mode Resep Obat"
+        />
 
         <template v-if="rxMode === 'standard'">
           <AppSelect
