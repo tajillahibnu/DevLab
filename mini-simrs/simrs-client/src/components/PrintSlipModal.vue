@@ -20,7 +20,7 @@ function claimTypeLabel(type: string | undefined): string {
 </script>
 
 <template>
-  <div class="modal-backdrop" @click.self="emit('close')">
+  <div class="modal-backdrop">
     <div class="modal-card print-modal-wide">
       <div class="modal-head no-print">
         <h3>Pratinjau Cetak Terotorisasi — {{ doc.title }}</h3>

@@ -19,10 +19,19 @@ import {
   AppCheckbox,
   AppDataTable,
   AppFilterBar,
-  AppGroupField,
+  AppFormModal,
+  AppFormSection,
+  AppInput,
+  AppDetailModal,
   AppModal,
+  type DetailBadgeTone,
+  type DetailProfile,
+  type DetailSection,
+  AppQuickPresets,
+  type QuickPresetItem,
   AppRowMenu,
   AppSelect,
+  AppTableWidgetMenu,
   AppTabs,
   AppTextField,
   type AppRowMenuItem,
@@ -31,19 +40,41 @@ import {
 import { apiFetch, hasPermission } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
+import { useHeaderWidgets } from '@/lib/headerWidgets';
 import { useInfiniteSlice } from '@/lib/useInfiniteSlice';
 
 type TabKey = 'staff' | 'schedules' | 'facility' | 'attendance';
 const activeTab = ref<TabKey>('staff');
 const scheduleViewMode = ref<'live' | 'weekly'>('live');
 const facilityViewMode = ref<'units' | 'channels' | 'identity'>('units');
-const searchQuery = useHeaderSearch('Cari staf, jadwal dokter, unit, atau absensi...');
+const searchQuery = useHeaderSearch({
+  placeholder: () => {
+    if (activeTab.value === 'staff') return 'Cari nama pegawai, NIP, profesi, atau unit...';
+    if (activeTab.value === 'schedules') {
+      return scheduleViewMode.value === 'live'
+        ? 'Cari dokter praktik hari ini, poli, atau ruangan...'
+        : 'Cari jadwal mingguan, dokter, poli, atau ruangan...';
+    }
+    if (activeTab.value === 'facility') {
+      return facilityViewMode.value === 'channels'
+        ? 'Cari saluran antrean, prefix, atau kategori...'
+        : 'Cari unit layanan, kode, atau lokasi...';
+    }
+    return 'Cari nama pegawai, shift, atau status presensi...';
+  },
+  enabled: () => !(activeTab.value === 'facility' && facilityViewMode.value === 'identity'),
+  scopeKey: () => {
+    if (activeTab.value === 'schedules') return `schedules:${scheduleViewMode.value}`;
+    if (activeTab.value === 'facility') return `facility:${facilityViewMode.value}`;
+    return activeTab.value;
+  },
+});
 
 const hrisTabs = computed<AppTabItem[]>(() => [
   { value: 'staff', label: 'Pegawai & STR/SIP', icon: Users, count: filteredStaff.value.length },
-  { value: 'schedules', label: 'Ruangan & Jadwal', icon: CalendarClock, count: schedules.value.length },
-  { value: 'facility', label: 'Faskes & Saluran', icon: Building2, count: units.value.length },
-  { value: 'attendance', label: 'Presensi Harian', icon: Clock, count: attendances.value.length },
+  { value: 'schedules', label: 'Ruangan & Jadwal', icon: CalendarClock, count: filteredSchedules.value.length },
+  { value: 'facility', label: 'Faskes & Saluran', icon: Building2, count: filteredUnits.value.length },
+  { value: 'attendance', label: 'Presensi Harian', icon: Clock, count: filteredAttendances.value.length },
 ]);
 
 function staffRowActions(s: any): AppRowMenuItem[] {
@@ -72,9 +103,133 @@ const error = ref('');
 const notice = ref('');
 const loading = ref(false);
 
+useHeaderWidgets(() => [
+  {
+    id: 'hris-staff',
+    label: 'TOTAL PEGAWAI & NAKES',
+    value: staff.value.length,
+    meta: 'Terdaftar di faskes',
+    tone: 'blue',
+    icon: Users,
+  },
+  {
+    id: 'hris-live',
+    label: 'PRAKTIK HARI INI',
+    value: practicingToday.value.length,
+    meta: `Dari ${schedules.value.length} jadwal mingguan`,
+    tone: 'mint',
+    icon: CalendarClock,
+  },
+  {
+    id: 'hris-units',
+    label: 'UNIT & SALURAN',
+    value: units.value.length,
+    meta: `${queueChannels.value.length} saluran antrean · ${rooms.value.length} ruangan`,
+    tone: 'lavender',
+    icon: Building2,
+  },
+  {
+    id: 'hris-attendance',
+    label: 'LOG PRESENSI',
+    value: attendances.value.length,
+    meta: 'Kehadiran hari ini',
+    tone: 'peach',
+    icon: Clock,
+  },
+]);
+
 const showStaffModal = ref(false);
 const editingStaffId = ref<number | null>(null);
 const detailStaff = ref<any | null>(null);
+
+function credentialBadgeTone(status?: string | null): DetailBadgeTone {
+  const s = String(status || '').toLowerCase();
+  if (s === 'valid' || s === 'active') return 'teal';
+  if (s === 'expiring_soon') return 'amber';
+  if (s === 'expired' || s === 'revoked') return 'rose';
+  return 'neutral';
+}
+
+const detailStaffProfile = computed<DetailProfile | null>(() => {
+  const s = detailStaff.value;
+  if (!s) return null;
+  const badgeText = s.employment_type || '';
+  return {
+    avatarText: initialsOf(s.name || 'PG'),
+    name: s.name || 'Pegawai',
+    code: s.employee_code || '',
+    subtitle: [s.profession, s.unit?.name].filter(Boolean).join(' • '),
+    badge: badgeText,
+    badgeTone: String(badgeText).toLowerCase() === 'tetap' ? 'teal' : 'blue',
+  };
+});
+
+const detailStaffSections = computed<DetailSection[]>(() => {
+  const s = detailStaff.value;
+  if (!s) return [];
+  return [
+    {
+      key: 'identitas',
+      title: '1. Identitas & Kontak',
+      tabLabel: 'Identitas & Kontak',
+      rows: [
+        { label: 'Kode / NIP', value: s.employee_code, mono: true, copyable: true },
+        { label: 'NIK', value: s.nik, mono: true, copyable: true },
+        { label: 'Nama Lengkap', value: s.name },
+        { label: 'Email', value: s.email, copyable: true },
+        { label: 'Telepon', value: s.phone, copyable: true },
+      ],
+    },
+    {
+      key: 'kredensial',
+      title: '2. Profesi & Kredensial',
+      tabLabel: 'Profesi & Kredensial',
+      rows: [
+        { label: 'Profesi', value: s.profession },
+        { label: 'Spesialisasi', value: s.specialization || 'Umum' },
+        { label: 'Unit / Poli', value: s.unit?.name },
+        { label: 'Status Kepegawaian', value: s.employment_type },
+        {
+          label: 'Nomor STR',
+          value: s.str_number,
+          mono: true,
+          copyable: true,
+          badge: s.str_status || 'none',
+          badgeTone: credentialBadgeTone(s.str_status),
+        },
+        {
+          label: 'Nomor SIP',
+          value: s.sip_number,
+          mono: true,
+          copyable: true,
+          badge: s.sip_status || 'none',
+          badgeTone: credentialBadgeTone(s.sip_status),
+        },
+      ],
+    },
+    {
+      key: 'akun',
+      title: '3. Akun Login SIMRS',
+      tabLabel: 'Akun Login SIMRS',
+      rows: [
+        {
+          label: 'Status Akun',
+          value: s.user ? 'Terhubung' : 'Belum terhubung',
+          badge: s.user ? 'Aktif' : 'Belum terikat',
+          badgeTone: s.user ? 'teal' : 'neutral',
+        },
+        { label: 'Email Akun', value: s.user?.email, copyable: true },
+        { label: 'Role', value: s.user?.role },
+      ],
+    },
+  ];
+});
+
+function openEditStaffFromDetail() {
+  const target = detailStaff.value;
+  detailStaff.value = null;
+  if (target) openEditStaff(target);
+}
 const openMenuStaffId = ref<number | null>(null);
 const selectedStaffIds = ref<number[]>([]);
 const showRoomModal = ref(false);
@@ -152,9 +307,6 @@ useHeaderCreateActions(() => {
     },
   ];
 });
-const staffGroupPopup = ref<'identity' | 'credential' | 'login' | null>(null);
-const scheduleGroupPopup = ref<'doctor' | 'timing' | null>(null);
-
 const dayNames: Record<number, string> = {
   1: 'Senin', 2: 'Selasa', 3: 'Rabu', 4: 'Kamis', 5: 'Jumat', 6: 'Sabtu', 7: 'Minggu',
 };
@@ -180,6 +332,36 @@ const channelForm = reactive({
   requires_identity: false,
   requires_doctor_schedule: false,
 });
+
+const staffPresetId = ref('');
+const staffQuickPresets: QuickPresetItem[] = [
+  { id: 'dokter_tetap', label: 'Dokter Tetap' },
+  { id: 'perawat_poli', label: 'Perawat Poli' },
+  { id: 'apoteker_farmasi', label: 'Apoteker Farmasi' },
+];
+
+function applyStaffPreset(item: QuickPresetItem) {
+  staffPresetId.value = item.id;
+  if (item.id === 'dokter_tetap') {
+    staffForm.profession = 'dokter';
+    staffForm.employment_type = 'tetap';
+    staffForm.login_role = 'dokter';
+    const u = units.value.find((x) => x.unit_type === 'poli' || x.name?.toLowerCase().includes('umum'));
+    if (u) staffForm.unit_id = u.id;
+  } else if (item.id === 'perawat_poli') {
+    staffForm.profession = 'perawat';
+    staffForm.employment_type = 'tetap';
+    staffForm.login_role = 'perawat';
+    const u = units.value.find((x) => x.unit_type === 'poli');
+    if (u) staffForm.unit_id = u.id;
+  } else if (item.id === 'apoteker_farmasi') {
+    staffForm.profession = 'apoteker';
+    staffForm.employment_type = 'kontrak';
+    staffForm.login_role = 'farmasi';
+    const u = units.value.find((x) => x.name?.toLowerCase().includes('farmasi'));
+    if (u) staffForm.unit_id = u.id;
+  }
+}
 
 const staffForm = reactive({
   employee_code: '',
@@ -243,7 +425,7 @@ const attendanceFilter = reactive({
 const doctors = computed(() => staff.value.filter((s) => s.profession === 'dokter' && s.is_active));
 const poliUnits = computed(() => units.value.filter((u) => (u.unit_type === 'poli' || u.unit_type === 'igd') && u.is_active));
 const filteredStaff = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
+  const q = activeTab.value === 'staff' ? searchQuery.value.trim().toLowerCase() : '';
   return staff.value.filter((s) => {
     if (staffFilter.profession && s.profession !== staffFilter.profession) return false;
     if (staffFilter.employment_type && s.employment_type !== staffFilter.employment_type) return false;
@@ -251,11 +433,28 @@ const filteredStaff = computed(() => {
       return false;
     }
     if (!q) return true;
-    return `${s.name} ${s.employee_code} ${s.profession} ${s.specialization || ''}`.toLowerCase().includes(q);
+    return `${s.name} ${s.employee_code} ${s.profession} ${s.specialization || ''} ${s.email || ''} ${s.unit?.name || ''} ${s.user?.email || ''}`
+      .toLowerCase()
+      .includes(q);
   });
 });
+const filteredPracticingToday = computed(() => {
+  const q =
+    activeTab.value === 'schedules' && scheduleViewMode.value === 'live'
+      ? searchQuery.value.trim().toLowerCase()
+      : '';
+  if (!q) return practicingToday.value;
+  return practicingToday.value.filter((p) =>
+    `${p.staff?.name || ''} ${p.unit?.name || ''} ${p.room?.name || ''} ${p.start_time || ''} ${p.end_time || ''}`
+      .toLowerCase()
+      .includes(q),
+  );
+});
 const filteredSchedules = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
+  const q =
+    activeTab.value === 'schedules' && scheduleViewMode.value === 'weekly'
+      ? searchQuery.value.trim().toLowerCase()
+      : '';
   return schedules.value.filter((sc) => {
     if (scheduleFilter.day_of_week && String(sc.day_of_week) !== scheduleFilter.day_of_week) return false;
     if (scheduleFilter.unit_id && String(sc.unit_id) !== scheduleFilter.unit_id) return false;
@@ -264,7 +463,10 @@ const filteredSchedules = computed(() => {
   });
 });
 const filteredChannels = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
+  const q =
+    activeTab.value === 'facility' && facilityViewMode.value === 'channels'
+      ? searchQuery.value.trim().toLowerCase()
+      : '';
   return queueChannels.value.filter((c) => {
     if (channelCategoryFilter.value && c.category !== channelCategoryFilter.value) return false;
     if (!q) return true;
@@ -272,7 +474,10 @@ const filteredChannels = computed(() => {
   });
 });
 const filteredUnits = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
+  const q =
+    activeTab.value === 'facility' && facilityViewMode.value === 'units'
+      ? searchQuery.value.trim().toLowerCase()
+      : '';
   return units.value.filter((u) => {
     if (unitStatusFilter.value === 'active' && !u.is_active) return false;
     if (unitStatusFilter.value === 'inactive' && u.is_active) return false;
@@ -281,7 +486,7 @@ const filteredUnits = computed(() => {
   });
 });
 const filteredAttendances = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
+  const q = activeTab.value === 'attendance' ? searchQuery.value.trim().toLowerCase() : '';
   return attendances.value.filter((a) => {
     if (attendanceFilter.status && a.status !== attendanceFilter.status) return false;
     if (attendanceFilter.shift_id && String(a.shift_id) !== attendanceFilter.shift_id) return false;
@@ -853,10 +1058,10 @@ onUnmounted(() => {
     <AppDataTable
       v-else-if="activeTab === 'schedules' && scheduleViewMode === 'live'"
       title="Dokter Praktik Hari Ini & Kuota Live"
-      :badge="`${practicingToday.length} Sesi`"
-      :is-empty="practicingToday.length === 0"
-      empty-text="Belum ada sesi praktik dokter yang aktif hari ini."
-      :shown-count="practicingToday.length"
+      :badge="`${filteredPracticingToday.length} Sesi`"
+      :is-empty="filteredPracticingToday.length === 0"
+      empty-text="Belum ada sesi praktik dokter yang cocok atau aktif hari ini."
+      :shown-count="filteredPracticingToday.length"
       :total-count="practicingToday.length"
       item-label="sesi praktik hari ini"
     >
@@ -868,7 +1073,7 @@ onUnmounted(() => {
             :class="{ active: scheduleViewMode === 'live' }"
             @click="scheduleViewMode = 'live'"
           >
-            Kuota Live Hari Ini ({{ practicingToday.length }})
+            Kuota Live Hari Ini ({{ filteredPracticingToday.length }})
           </button>
           <button
             type="button"
@@ -884,10 +1089,13 @@ onUnmounted(() => {
       <template #filters>
         <div class="tbl-filter-bar">
           <span class="sub" style="margin:0">Menampilkan kuota reservasi &amp; kiosk aktif untuk praktik hari ini.</span>
-          <button type="button" class="tbl-reload-btn" style="margin-left:auto" :disabled="loading" title="Muat ulang data" @click="loadAll">
-            <RefreshCw :size="13" :class="{ 'spin-icon': loading }" />
-            <span>Muat Ulang</span>
-          </button>
+          <div class="tbl-filter-right">
+            <button type="button" class="tbl-reload-btn" :disabled="loading" title="Muat ulang data" @click="loadAll">
+              <RefreshCw :size="13" :class="{ 'spin-icon': loading }" />
+              <span>Muat Ulang</span>
+            </button>
+            <AppTableWidgetMenu />
+          </div>
         </div>
       </template>
 
@@ -896,7 +1104,7 @@ onUnmounted(() => {
       </template>
 
       <template #body>
-        <tr v-for="p in practicingToday" :key="p.id">
+        <tr v-for="p in filteredPracticingToday" :key="p.id">
           <td><strong>{{ p.staff?.name }}</strong><div class="sub">{{ p.unit?.name }} · SIP: {{ p.staff?.sip_status }}</div></td>
           <td>{{ p.room?.name || '-' }}<div class="sub mono-num">{{ p.start_time }} - {{ p.end_time }}</div></td>
           <td class="mono-num">{{ p.available_reservation_slots }} / {{ p.reservation_quota }}</td>
@@ -906,7 +1114,7 @@ onUnmounted(() => {
       </template>
 
       <template #mobile>
-        <article v-for="p in practicingToday" :key="`mp-${p.id}`" class="m-card">
+        <article v-for="p in filteredPracticingToday" :key="`mp-${p.id}`" class="m-card">
           <div class="m-card-head">
             <div>
               <strong>{{ p.staff?.name }}</strong>
@@ -942,7 +1150,7 @@ onUnmounted(() => {
             :class="{ active: scheduleViewMode === 'live' }"
             @click="scheduleViewMode = 'live'"
           >
-            Kuota Live Hari Ini ({{ practicingToday.length }})
+            Kuota Live Hari Ini ({{ filteredPracticingToday.length }})
           </button>
           <button
             type="button"
@@ -1191,17 +1399,45 @@ onUnmounted(() => {
           <span class="sub" style="margin:0">Identitas instansi &amp; kebijakan klinis untuk header cetak.</span>
           <span class="pill-badge" data-tone="blue"><ShieldCheck :size="12" /> Header Cetak</span>
         </div>
-        <label>Nama Resmi Faskes<input v-model.trim="facilityForm.facility_name" required /></label>
-        <label>Alamat<textarea v-model.trim="facilityForm.facility_address" rows="2"></textarea></label>
+        <AppInput
+          v-model.trim="facilityForm.facility_name"
+          variant="inset"
+          label="Nama Resmi Faskes *"
+          placeholder="RS Harapan Sehat"
+          required
+        />
+        <AppInput
+          v-model.trim="facilityForm.facility_address"
+          type="textarea"
+          variant="inset"
+          label="Alamat"
+          placeholder="Jl. Kesehatan No. ..."
+          :rows="2"
+        />
         <div class="form-grid">
-          <label>Telepon<input v-model.trim="facilityForm.facility_phone" /></label>
-          <label>Zona Waktu
-            <select v-model="facilityForm.facility_timezone">
-              <option value="WIB">WIB</option><option value="WITA">WITA</option><option value="WIT">WIT</option>
-            </select>
-          </label>
+          <AppInput
+            v-model.trim="facilityForm.facility_phone"
+            variant="inset"
+            label="Telepon"
+            placeholder="021-..."
+          />
+          <AppInput
+            v-model="facilityForm.facility_timezone"
+            variant="inset"
+            label="Zona Waktu"
+            :options="[
+              { value: 'WIB', label: 'WIB' },
+              { value: 'WITA', label: 'WITA' },
+              { value: 'WIT', label: 'WIT' },
+            ]"
+          />
         </div>
-        <label>Catatan Footer Struk/Kwitansi<input v-model.trim="facilityForm.receipt_footer" /></label>
+        <AppInput
+          v-model.trim="facilityForm.receipt_footer"
+          variant="inset"
+          label="Catatan Footer Struk/Kwitansi"
+          placeholder="Semoga lekas sembuh · Simpan bukti ini sebagai arsip resmi"
+        />
         <AppCheckbox
           v-model="facilityForm.require_initial_assessment_before_soap"
           label="Wajibkan Asesmen Awal (Perawat) sebelum Dokter finalisasi SOAP"
@@ -1292,119 +1528,41 @@ onUnmounted(() => {
       </template>
     </AppDataTable>
 
-    <AppModal
+    <AppDetailModal
       :open="Boolean(detailStaff)"
       :title="`Detail Pegawai: ${detailStaff?.name || ''}`"
+      variant="D3"
+      :profile="detailStaffProfile"
+      :sections="detailStaffSections"
+      action-label="Edit Pegawai"
+      :show-action="hasPermission('hris.manage')"
       @close="detailStaff = null"
-    >
-      <div v-if="detailStaff" class="form-stack">
-        <AppGroupField
-          title="1. Identitas & Kontak"
-          read-only
-          :items="[
-            { label: 'Kode / NIP', value: detailStaff.employee_code || '-' },
-            { label: 'NIK', value: detailStaff.nik || '-' },
-            { label: 'Nama Lengkap', value: detailStaff.name || '-' },
-            { label: 'Email', value: detailStaff.email || '-' },
-            { label: 'Telepon', value: detailStaff.phone || '-' },
-          ]"
-        />
-        <AppGroupField
-          title="2. Profesi & Kredensial"
-          read-only
-          :items="[
-            { label: 'Profesi', value: detailStaff.profession || '-' },
-            { label: 'Spesialisasi', value: detailStaff.specialization || 'Umum' },
-            { label: 'Unit / Poli', value: detailStaff.unit?.name || '-' },
-            { label: 'Status Kepegawaian', value: detailStaff.employment_type || '-' },
-            { label: 'Nomor STR', value: `${detailStaff.str_number || '-'} (${detailStaff.str_status || 'none'})` },
-            { label: 'Nomor SIP', value: `${detailStaff.sip_number || '-'} (${detailStaff.sip_status || 'none'})` },
-          ]"
-        />
-        <AppGroupField
-          title="3. Akun Login SIMRS"
-          read-only
-          :items="[
-            { label: 'Status Akun', value: detailStaff.user ? 'Terhubung' : 'Belum terhubung' },
-            { label: 'Email Akun', value: detailStaff.user?.email || '-' },
-            { label: 'Role', value: detailStaff.user?.role || '-' },
-          ]"
-        />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-secondary" @click="detailStaff = null">Tutup</button>
-        <button
-          v-if="hasPermission('hris.manage')"
-          type="button"
-          class="btn-primary"
-          @click="const target = detailStaff; detailStaff = null; openEditStaff(target)"
-        >
-          Edit Pegawai
-        </button>
-      </template>
-    </AppModal>
+      @action="openEditStaffFromDetail"
+    />
 
-    <!-- MODALS (worklist single-column 480px dialog + clickable Group Popup pattern) -->
-    <AppModal :open="showStaffModal" :title="editingStaffId ? 'Edit Data Pegawai & Nakes' : 'Registrasi Pegawai & Nakes'" @close="showStaffModal = false; staffGroupPopup = null">
-      <div class="form-stack">
-        <AppGroupField
-          title="1. Identitas & Kontak Pegawai"
-          :has-data="Boolean(staffForm.employee_code || staffForm.name)"
-          badge="Wajib"
-          :items="[
-            { label: 'Kode / NIP', value: staffForm.employee_code },
-            { label: 'Nama Lengkap', value: staffForm.name },
-            { label: 'NIK & Email', value: [staffForm.nik, staffForm.email].filter(Boolean).join(' · ') || '-' },
-          ]"
-          @open="staffGroupPopup = 'identity'"
-        />
-        <AppGroupField
-          title="2. Profesi, Unit & Kredensial (STR/SIP)"
-          :has-data="Boolean(staffForm.profession || staffForm.str_number || staffForm.sip_number)"
-          :items="[
-            { label: 'Profesi & Status', value: `${staffForm.profession} (${staffForm.employment_type})` },
-            { label: 'Unit Penempatan', value: units.find((u) => u.id === staffForm.unit_id)?.name || '-' },
-            { label: 'STR / SIP', value: [staffForm.str_number, staffForm.sip_number].filter(Boolean).join(' · ') || '-' },
-          ]"
-          @open="staffGroupPopup = 'credential'"
-        />
-        <AppGroupField
-          title="3. Akun Login RBAC SIMRS (Opsional)"
-          :has-data="Boolean(staffForm.create_login)"
-          :items="[
-            { label: 'Aktivasi Akun', value: staffForm.create_login ? 'Aktif & Terikat Pegawai' : 'Belum diaktifkan' },
-            { label: 'Peran RBAC', value: roles[staffForm.login_role]?.label || staffForm.login_role },
-          ]"
-          @open="staffGroupPopup = 'login'"
-        />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-secondary" @click="showStaffModal = false; staffGroupPopup = null">Batal</button>
-        <button type="button" class="btn-primary" @click="addStaff">Simpan Pegawai</button>
-      </template>
-    </AppModal>
-
-    <AppModal
-      :open="Boolean(staffGroupPopup)"
-      nested
-      show-back
-      :title="
-        staffGroupPopup === 'identity'
-          ? 'Identitas & Kontak Pegawai'
-          : staffGroupPopup === 'credential'
-            ? 'Profesi, Unit & Kredensial Nakes'
-            : 'Akun Login RBAC SIMRS'
-      "
-      @back="staffGroupPopup = null"
-      @close="staffGroupPopup = null"
+    <!-- MODALS -->
+    <AppFormModal
+      :open="showStaffModal"
+      :title="editingStaffId ? 'Edit Data Pegawai & Nakes' : 'Registrasi Pegawai & Nakes'"
+      submit-label="Simpan Pegawai"
+      @close="showStaffModal = false"
+      @submit="addStaff"
     >
-      <div v-if="staffGroupPopup === 'identity'" class="form-stack">
-        <AppTextField v-model.trim="staffForm.employee_code" label="Kode / NIP" placeholder="DR-003" required />
-        <AppTextField v-model.trim="staffForm.name" label="Nama Lengkap" placeholder="dr. Nama Lengkap, Sp..." required />
+      <AppQuickPresets
+        v-if="!editingStaffId"
+        :items="staffQuickPresets"
+        :active-id="staffPresetId"
+        @select="applyStaffPreset"
+      />
+
+      <AppFormSection title="1. Identitas & Kontak Pegawai">
+        <AppTextField v-model.trim="staffForm.employee_code" label="Kode / NIP *" placeholder="DR-003" required />
+        <AppTextField v-model.trim="staffForm.name" label="Nama Lengkap *" placeholder="dr. Nama Lengkap, Sp..." required />
         <AppTextField v-model.trim="staffForm.nik" label="NIK" placeholder="16 digit NIK" />
         <AppTextField v-model.trim="staffForm.email" type="email" label="Email" placeholder="nakes@rs.id" />
-      </div>
-      <div v-else-if="staffGroupPopup === 'credential'" class="form-stack">
+      </AppFormSection>
+
+      <AppFormSection title="2. Profesi, Unit & Kredensial (STR/SIP)">
         <AppSelect
           v-model="staffForm.profession"
           label="Profesi"
@@ -1438,69 +1596,40 @@ onUnmounted(() => {
         <AppTextField v-model="staffForm.str_expires_at" type="date" label="Berlaku STR s/d" />
         <AppTextField v-model.trim="staffForm.sip_number" label="Nomor SIP" placeholder="No. Izin Praktik" />
         <AppTextField v-model="staffForm.sip_expires_at" type="date" label="Berlaku SIP s/d" />
-      </div>
-      <div v-else-if="staffGroupPopup === 'login'" class="form-stack">
-        <AppCheckbox v-model="staffForm.create_login" label="Buat & ikat akun login SIMRS sekaligus" />
-        <template v-if="staffForm.create_login">
-          <AppTextField v-model="staffForm.login_password" type="password" show-password-toggle :clearable="false" minlength="8" label="Password Akun (min 8)" required />
-          <AppSelect
-            v-model="staffForm.login_role"
-            label="Peran RBAC"
-            :options="Object.entries(roles).map(([key, info]) => ({ value: key, label: info.label }))"
-          />
-        </template>
-      </div>
-      <template #footer>
-        <button type="button" class="btn-primary" @click="staffGroupPopup = null">Simpan Bagian</button>
-      </template>
-    </AppModal>
+      </AppFormSection>
 
-    <AppModal :open="showScheduleModal" title="Atur Jadwal Praktik Dokter" @close="showScheduleModal = false; scheduleGroupPopup = null">
-      <div class="form-stack">
-        <AppGroupField
-          title="1. Dokter, Poli & Ruangan Praktik"
-          :has-data="Boolean(scheduleForm.staff_id && scheduleForm.unit_id)"
-          badge="Wajib"
-          :items="[
-            { label: 'Dokter', value: doctors.find((d) => d.id === scheduleForm.staff_id)?.name || '-' },
-            { label: 'Poli & Ruangan', value: [poliUnits.find((u) => u.id === scheduleForm.unit_id)?.name, rooms.find((r) => r.id === scheduleForm.room_id)?.name].filter(Boolean).join(' · ') || '-' },
-          ]"
-          @open="scheduleGroupPopup = 'doctor'"
+      <AppFormSection
+        v-model:enabled="staffForm.create_login"
+        mode="switch"
+        title="3. Akun Login RBAC SIMRS (Opsional)"
+        subtitle="Buat & ikat akun login SIMRS sekaligus"
+      >
+        <AppTextField v-model="staffForm.login_password" type="password" show-password-toggle :clearable="false" minlength="8" label="Password Akun (min 8) *" placeholder="Minimal 8 karakter" required />
+        <AppSelect
+          v-model="staffForm.login_role"
+          label="Peran RBAC"
+          :options="Object.entries(roles).map(([key, info]) => ({ value: key, label: info.label }))"
         />
-        <AppGroupField
-          title="2. Hari, Jam Praktik & Kuota"
-          :has-data="Boolean(scheduleForm.start_time && scheduleForm.end_time)"
-          :items="[
-            { label: 'Hari & Jam', value: `${dayNames[scheduleForm.day_of_week]} · ${scheduleForm.start_time} - ${scheduleForm.end_time}` },
-            { label: 'Kuota & Tenggang', value: `Reservasi: ${scheduleForm.reservation_quota} · Kiosk: ${scheduleForm.walkin_quota} · Tenggang: ${scheduleForm.reservation_grace_minutes} mnt` },
-          ]"
-          @open="scheduleGroupPopup = 'timing'"
-        />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-secondary" @click="showScheduleModal = false; scheduleGroupPopup = null">Batal</button>
-        <button type="button" class="btn-primary" @click="addSchedule">Simpan Jadwal</button>
-      </template>
-    </AppModal>
+      </AppFormSection>
+    </AppFormModal>
 
-    <AppModal
-      :open="Boolean(scheduleGroupPopup)"
-      nested
-      show-back
-      :title="scheduleGroupPopup === 'doctor' ? 'Dokter, Poli & Ruangan' : 'Jam Praktik & Kuota'"
-      @back="scheduleGroupPopup = null"
-      @close="scheduleGroupPopup = null"
+    <AppFormModal
+      :open="showScheduleModal"
+      title="Atur Jadwal Praktik Dokter"
+      submit-label="Simpan Jadwal"
+      @close="showScheduleModal = false"
+      @submit="addSchedule"
     >
-      <div v-if="scheduleGroupPopup === 'doctor'" class="form-stack">
+      <AppFormSection title="1. Dokter, Poli & Ruangan Praktik">
         <AppSelect
           v-model="scheduleForm.staff_id"
-          label="Dokter"
+          label="Dokter *"
           searchable
           :options="doctors.map((d) => ({ value: d.id, label: d.name, subtitle: d.specialization || 'Dokter' }))"
         />
         <AppSelect
           v-model="scheduleForm.unit_id"
-          label="Poli / Unit"
+          label="Poli / Unit *"
           :options="poliUnits.map((u) => ({ value: u.id, label: u.name }))"
         />
         <AppSelect
@@ -1509,23 +1638,21 @@ onUnmounted(() => {
           searchable
           :options="rooms.map((r) => ({ value: r.id, label: r.name, subtitle: r.floor_label }))"
         />
-      </div>
-      <div v-else-if="scheduleGroupPopup === 'timing'" class="form-stack">
+      </AppFormSection>
+
+      <AppFormSection title="2. Hari, Jam Praktik & Kuota">
         <AppSelect
           v-model="scheduleForm.day_of_week"
           label="Hari Praktik"
           :options="Object.entries(dayNames).map(([num, label]) => ({ value: Number(num), label }))"
         />
-        <AppTextField v-model="scheduleForm.start_time" type="time" label="Jam Mulai" required />
-        <AppTextField v-model="scheduleForm.end_time" type="time" label="Jam Selesai" required />
-        <AppTextField v-model.number="scheduleForm.reservation_quota" type="number" min="0" label="Kuota Reservasi" required />
-        <AppTextField v-model.number="scheduleForm.walkin_quota" type="number" min="0" label="Kuota Antrian Kiosk" required />
-        <AppTextField v-model.number="scheduleForm.reservation_grace_minutes" type="number" min="5" label="Masa Tenggang Reservasi (Menit)" required />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-primary" @click="scheduleGroupPopup = null">Simpan Bagian</button>
-      </template>
-    </AppModal>
+        <AppTextField v-model="scheduleForm.start_time" type="time" label="Jam Mulai *" required />
+        <AppTextField v-model="scheduleForm.end_time" type="time" label="Jam Selesai *" required />
+        <AppTextField v-model.number="scheduleForm.reservation_quota" type="number" min="0" unit="pasien" :quick-values="[10, 20, 30]" label="Kuota Reservasi" required />
+        <AppTextField v-model.number="scheduleForm.walkin_quota" type="number" min="0" unit="antrean" :quick-values="[10, 20, 30]" label="Kuota Antrian Kiosk" required />
+        <AppTextField v-model.number="scheduleForm.reservation_grace_minutes" type="number" min="5" step="5" unit="menit" :quick-values="[{ value: 15, label: '15m' }, { value: 30, label: '30m' }, { value: 45, label: '45m' }]" label="Masa Tenggang Reservasi" required />
+      </AppFormSection>
+    </AppFormModal>
 
     <AppModal :open="showRoomModal" title="Tambah Ruangan Praktik" @close="showRoomModal = false">
       <form id="hris-room-form" class="form-stack" @submit.prevent="addRoom">

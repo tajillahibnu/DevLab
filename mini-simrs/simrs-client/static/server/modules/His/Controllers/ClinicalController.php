@@ -4,11 +4,13 @@ namespace Modules\His\Controllers;
 
 use App\Http\Controllers\Controller;
 
+use Modules\Billing\Models\Invoice;
 use Modules\Hris\Models\DoctorSchedule;
 use Modules\His\Models\Encounter;
 use Modules\His\Models\InitialAssessment;
 use Modules\His\Models\Patient;
 use Modules\Queue\Models\Queue;
+use Modules\Queue\Models\Reservation;
 use Modules\His\Models\SoapNote;
 use Modules\His\Services\ClinicalAuditService;
 use Modules\License\Services\LicenseService;
@@ -24,15 +26,53 @@ class ClinicalController extends Controller
     public function patients(Request $request): JsonResponse
     {
         $q = trim((string) $request->query('q', ''));
-        $patients = Patient::query()
-            ->when(
-                $q !== '',
-                fn ($query) => $query->where('name', 'like', "%{$q}%")
-                    ->orWhere('mrn', 'like', "%{$q}%")
-                    ->orWhere('nik', 'like', "%{$q}%")
-                    ->orWhere('bpjs_number', 'like', "%{$q}%")
-            )
-            ->orderByDesc('id')
+        $address = trim((string) $request->query('address', ''));
+        $nik = trim((string) $request->query('nik', ''));
+        $phone = trim((string) $request->query('phone', ''));
+        $birthDate = trim((string) $request->query('birth_date', ''));
+
+        $splitTokens = static fn (string $val): array => $val === ''
+            ? []
+            : array_values(array_filter(preg_split('/\s+/', $val) ?: [], fn ($t) => $t !== ''));
+
+        $qTokens = $splitTokens($q);
+        $addrTokens = $splitTokens($address);
+        $nikTokens = $splitTokens($nik);
+        $phoneTokens = $splitTokens($phone);
+        $birthTokens = $splitTokens($birthDate);
+
+        $query = Patient::query();
+
+        // Saat filter alamat terpisah diisi, kata kunci utama difokuskan ke identitas (nama, RM, KTP, BPJS, HP)
+        // agar kata yang sama antara nama dan jalan (mis. "Slamet" & "Jl. Selamet") tidak saling bercampur.
+        foreach ($qTokens as $token) {
+            $like = "%{$token}%";
+            $query->where(function ($sub) use ($like, $addrTokens) {
+                $sub->where('name', 'like', $like)
+                    ->orWhere('mrn', 'like', $like)
+                    ->orWhere('nik', 'like', $like)
+                    ->orWhere('bpjs_number', 'like', $like)
+                    ->orWhere('phone', 'like', $like);
+                if (empty($addrTokens)) {
+                    $sub->orWhere('address', 'like', $like);
+                }
+            });
+        }
+
+        foreach ($addrTokens as $token) {
+            $query->where('address', 'like', "%{$token}%");
+        }
+        foreach ($nikTokens as $token) {
+            $query->where('nik', 'like', "%{$token}%");
+        }
+        foreach ($phoneTokens as $token) {
+            $query->where('phone', 'like', "%{$token}%");
+        }
+        foreach ($birthTokens as $token) {
+            $query->where('birth_date', 'like', "%{$token}%");
+        }
+
+        $patients = $query->orderByDesc('id')
             ->limit(100)
             ->get();
 
@@ -58,6 +98,47 @@ class ClinicalController extends Controller
         $audit->record($request->user(), 'patient.created', 'Patient', $patient->id, "Mendaftarkan pasien {$patient->name} ({$patient->mrn})", null, $request);
 
         return response()->json(['patient' => $patient], 201);
+    }
+
+    public function updatePatient(Request $request, Patient $patient, ClinicalAuditService $audit): JsonResponse
+    {
+        $data = $request->validate([
+            'nik' => ['nullable', 'string', 'max:32'],
+            'bpjs_number' => ['nullable', 'string', 'max:32'],
+            'name' => ['required', 'string', 'max:160'],
+            'birth_date' => ['nullable', 'date'],
+            'gender' => ['required', Rule::in(['L', 'P'])],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'address' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $patient->update($data);
+        $audit->record($request->user(), 'patient.updated', 'Patient', $patient->id, "Memperbarui data pasien {$patient->name} ({$patient->mrn})", null, $request);
+
+        return response()->json(['patient' => $patient->fresh()]);
+    }
+
+    public function destroyPatient(Request $request, Patient $patient, ClinicalAuditService $audit): JsonResponse
+    {
+        $hasHistory = Encounter::where('patient_id', $patient->id)->exists()
+            || Queue::where('patient_id', $patient->id)->exists()
+            || Reservation::where('patient_id', $patient->id)->exists()
+            || Invoice::where('patient_id', $patient->id)->exists();
+
+        if ($hasHistory) {
+            return response()->json([
+                'message' => 'Pasien tidak dapat dihapus karena sudah memiliki riwayat kunjungan, antrean, reservasi, atau tagihan.',
+            ], 422);
+        }
+
+        $name = $patient->name;
+        $mrn = $patient->mrn;
+        $patientId = $patient->id;
+        $patient->delete();
+
+        $audit->record($request->user(), 'patient.deleted', 'Patient', $patientId, "Menghapus data pasien {$name} ({$mrn})", null, $request);
+
+        return response()->json(['message' => "Data pasien {$name} ({$mrn}) berhasil dihapus."]);
     }
 
     public function encounters(LicenseService $license): JsonResponse

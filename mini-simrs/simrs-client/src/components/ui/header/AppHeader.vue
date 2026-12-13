@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { Bell, CheckCheck, CircleHelp, Lock, PanelLeft, Search, X } from 'lucide-vue-next';
+import { Bell, CheckCheck, CircleHelp, Lock, PanelLeft, Search, SlidersHorizontal, X } from 'lucide-vue-next';
 import type { AssignedRole, DynamicMenuItem } from '@/lib/api';
 import { activeHeaderCreateActions } from '@/lib/headerActions';
-import { activeHeaderSearch } from '@/lib/headerSearch';
+import { activeHeaderSearch, clearHeaderAdvancedValues } from '@/lib/headerSearch';
+import { activeHeaderWidgets, closeWidgetDrawer, widgetDrawerOpen } from '@/lib/headerWidgets';
+import { flattenNavigableMenus } from '@/lib/menuIcons';
 import AboutAppModal from './AboutAppModal.vue';
 import HeaderCreateMenu from './HeaderCreateMenu.vue';
+import RightWidgetDrawer from './RightWidgetDrawer.vue';
 import RoleSwitcher from './RoleSwitcher.vue';
 
 export interface HeaderNotification {
@@ -59,6 +62,7 @@ const emit = defineEmits<{
 
 const route = useRoute();
 const mobileSearchOpen = ref(false);
+const advanceOpen = ref(false);
 const searchBoxRef = ref<HTMLElement | null>(null);
 const searchInputRef = ref<HTMLInputElement | null>(null);
 const mobileSearchBtnRef = ref<HTMLElement | null>(null);
@@ -67,9 +71,18 @@ const notifMenuRef = ref<HTMLElement | null>(null);
 const aboutOpen = ref(false);
 
 const createActions = computed(() => activeHeaderCreateActions.value);
-const hasTableSearch = computed(() => activeHeaderSearch.value !== null);
+const widgets = computed(() => activeHeaderWidgets.value);
+const activePageTitle = computed(
+  () =>
+    flattenNavigableMenus(props.menus).find((item) => item.to === route.path)?.label ||
+    (route.meta.title as string | undefined) ||
+    props.appName,
+);
+const hasTableSearch = computed(
+  () => activeHeaderSearch.value !== null && activeHeaderSearch.value.enabled.value,
+);
 const tableSearchPlaceholder = computed(
-  () => activeHeaderSearch.value?.placeholder || 'Cari data pada tabel...',
+  () => activeHeaderSearch.value?.placeholder.value || 'Cari data pada tabel...',
 );
 const tableSearchQuery = computed({
   get: () => activeHeaderSearch.value?.query.value ?? '',
@@ -79,6 +92,16 @@ const tableSearchQuery = computed({
     }
   },
 });
+const advancedFields = computed(() => activeHeaderSearch.value?.advancedFields.value ?? []);
+const hasAdvancedSearch = computed(() => advancedFields.value.length > 0);
+const advancedValues = computed(() => activeHeaderSearch.value?.advancedValues ?? {});
+const activeAdvanceCount = computed(() =>
+  advancedFields.value.reduce((count, field) => {
+    const val = advancedValues.value[field.key];
+    return String(val ?? '').trim() ? count + 1 : count;
+  }, 0),
+);
+const advanceMatchCount = computed(() => activeHeaderSearch.value?.advancedMatchCount.value ?? null);
 
 const unreadCount = computed(() => props.notifications.filter((n) => !n.read).length);
 
@@ -89,9 +112,13 @@ watch(
   },
 );
 
-function closeAllPopovers(except?: 'search' | 'notif') {
-  if (except !== 'search') mobileSearchOpen.value = false;
+function closeAllPopovers(except?: 'search' | 'notif' | 'widgets') {
+  if (except !== 'search') {
+    mobileSearchOpen.value = false;
+    advanceOpen.value = false;
+  }
   if (except !== 'notif') notifOpen.value = false;
+  if (except !== 'widgets') closeWidgetDrawer();
 }
 
 function toggleMobileSearch() {
@@ -100,7 +127,21 @@ function toggleMobileSearch() {
   if (mobileSearchOpen.value) {
     closeAllPopovers('search');
     nextTick(() => searchInputRef.value?.focus());
+  } else {
+    advanceOpen.value = false;
   }
+}
+
+function toggleAdvancePopover() {
+  if (!hasAdvancedSearch.value) return;
+  advanceOpen.value = !advanceOpen.value;
+  if (advanceOpen.value) {
+    closeAllPopovers('search');
+  }
+}
+
+function resetAdvanceFilters() {
+  clearHeaderAdvancedValues(activeHeaderSearch.value?.advancedValues);
 }
 
 function clearTableSearch() {
@@ -129,12 +170,13 @@ function handleDocumentClick(event: MouseEvent) {
     notifOpen.value = false;
   }
   if (
-    mobileSearchOpen.value &&
+    (mobileSearchOpen.value || advanceOpen.value) &&
     searchBoxRef.value &&
     !searchBoxRef.value.contains(target) &&
     !(mobileSearchBtnRef.value && mobileSearchBtnRef.value.contains(target))
   ) {
     mobileSearchOpen.value = false;
+    advanceOpen.value = false;
   }
 }
 
@@ -189,7 +231,7 @@ onUnmounted(() => {
         ref="mobileSearchBtnRef"
         type="button"
         class="topbar-icon-btn mobile-search-btn"
-        :class="{ 'is-active': mobileSearchOpen || Boolean(tableSearchQuery) }"
+        :class="{ 'is-active': mobileSearchOpen || Boolean(tableSearchQuery) || activeAdvanceCount > 0 }"
         :aria-expanded="mobileSearchOpen"
         aria-label="Cari data tabel"
         title="Cari data tabel"
@@ -201,8 +243,13 @@ onUnmounted(() => {
 
     <div class="app-topbar-center">
       <template v-if="hasTableSearch">
-        <div ref="searchBoxRef" class="app-topbar-search" :class="{ 'is-mobile-open': mobileSearchOpen }">
-          <div class="app-search-input-wrap" :class="{ 'is-open': mobileSearchOpen }">
+        <div
+          ref="searchBoxRef"
+          class="app-topbar-search"
+          :class="{ 'is-mobile-open': mobileSearchOpen }"
+          @keydown.esc="advanceOpen ? (advanceOpen = false) : undefined"
+        >
+          <div class="app-search-input-wrap" :class="{ 'is-open': mobileSearchOpen || advanceOpen, 'has-adv': hasAdvancedSearch }">
             <Search :size="14" class="app-search-icon" />
             <input
               ref="searchInputRef"
@@ -210,7 +257,7 @@ onUnmounted(() => {
               type="text"
               :placeholder="tableSearchPlaceholder"
               :aria-label="tableSearchPlaceholder"
-              @keydown.esc="tableSearchQuery ? clearTableSearch() : (mobileSearchOpen = false)"
+              @keydown.esc="tableSearchQuery ? clearTableSearch() : (advanceOpen ? (advanceOpen = false) : (mobileSearchOpen = false))"
             />
             <button
               v-if="tableSearchQuery"
@@ -222,6 +269,111 @@ onUnmounted(() => {
               <X :size="13" />
             </button>
             <kbd v-else class="app-search-kbd">Ctrl K</kbd>
+            <button
+              v-if="hasAdvancedSearch"
+              type="button"
+              class="app-search-adv-btn"
+              :class="{ 'is-open': advanceOpen, 'is-active': activeAdvanceCount > 0 }"
+              :aria-expanded="advanceOpen"
+              aria-label="Pencarian lanjutan (Mode Advance)"
+              :title="activeAdvanceCount > 0 ? `Mode Advance (${activeAdvanceCount} filter aktif)` : 'Pencarian lanjutan (Mode Advance)'"
+              @click="toggleAdvancePopover"
+            >
+              <SlidersHorizontal :size="15" />
+              <span v-if="activeAdvanceCount > 0" class="app-search-adv-count">{{ activeAdvanceCount }}</span>
+            </button>
+          </div>
+
+          <div
+            v-if="hasAdvancedSearch && advanceOpen"
+            class="app-search-adv-popover"
+            role="dialog"
+            aria-label="Pencarian Lanjutan"
+          >
+            <div class="app-search-adv-head">
+              <div>
+                <strong>{{ activeHeaderSearch?.advancedTitle }}</strong>
+                <p>{{ activeHeaderSearch?.advancedSubtitle }}</p>
+              </div>
+              <button
+                type="button"
+                class="app-search-adv-close"
+                aria-label="Tutup mode advance"
+                @click="advanceOpen = false"
+              >
+                <X :size="14" />
+              </button>
+            </div>
+
+            <div class="app-search-adv-grid">
+              <div v-for="field in advancedFields" :key="field.key" class="app-search-adv-field">
+                <label class="app-search-adv-field-label" :for="`hdr-adv-${field.key}`">
+                  {{ field.label }}
+                </label>
+
+                <div v-if="field.type === 'select' && field.options" class="app-search-adv-chips">
+                  <button
+                    v-for="opt in field.options"
+                    :key="opt.value"
+                    type="button"
+                    class="app-search-adv-chip"
+                    :class="{ 'is-active': (advancedValues[field.key] ?? '') === opt.value }"
+                    @click="advancedValues[field.key] = opt.value"
+                  >
+                    {{ opt.label }}
+                  </button>
+                </div>
+
+                <div v-else class="app-search-adv-input-box">
+                  <input
+                    :id="`hdr-adv-${field.key}`"
+                    v-model="advancedValues[field.key]"
+                    type="text"
+                    class="app-search-adv-input"
+                    autocomplete="off"
+                    :placeholder="field.placeholder || `Ketik ${field.label.toLowerCase()}...`"
+                  />
+                  <button
+                    v-if="advancedValues[field.key]"
+                    type="button"
+                    class="app-search-adv-field-clear"
+                    tabindex="-1"
+                    aria-label="Hapus field"
+                    @click="advancedValues[field.key] = ''"
+                  >
+                    <X :size="11" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="app-search-adv-foot">
+              <span class="app-search-adv-status">
+                <template v-if="advanceMatchCount !== null">
+                  <strong>{{ advanceMatchCount }}</strong> data cocok
+                </template>
+                <template v-else>
+                  Filter otomatis diterapkan ke tabel
+                </template>
+              </span>
+              <div class="app-search-adv-actions">
+                <button
+                  v-if="activeAdvanceCount > 0"
+                  type="button"
+                  class="app-search-adv-reset"
+                  @click="resetAdvanceFilters"
+                >
+                  Reset Filter
+                </button>
+                <button
+                  type="button"
+                  class="app-search-adv-done"
+                  @click="advanceOpen = false"
+                >
+                  Terapkan
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -320,6 +472,13 @@ onUnmounted(() => {
         <CircleHelp :size="16" />
       </button>
     </div>
+
+    <RightWidgetDrawer
+      :open="widgetDrawerOpen"
+      :page-title="activePageTitle"
+      :widgets="widgets"
+      @close="closeWidgetDrawer"
+    />
 
     <AboutAppModal
       :open="aboutOpen"

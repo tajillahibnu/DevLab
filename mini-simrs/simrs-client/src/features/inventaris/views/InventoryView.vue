@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { AlertTriangle, Package, Plus, RefreshCw, Search, Settings2 } from 'lucide-vue-next';
-import { AppCheckbox, AppDataTable, AppGroupField, AppModal, AppSelect, AppTextField } from '@/components/ui';
+import { AlertTriangle, Package, Plus, RefreshCw, Settings2 } from 'lucide-vue-next';
+import { AppCheckbox, AppDataTable, AppFormModal, AppFormSection, AppModal, AppSelect, AppTableWidgetMenu, AppTextField } from '@/components/ui';
 import { apiFetch, formatIdr, hasPermission } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
+import { useHeaderWidgets } from '@/lib/headerWidgets';
 
 const searchQuery = useHeaderSearch('Cari barang, kode, atau mutasi stok...');
 const items = ref<any[]>([]);
@@ -15,6 +16,7 @@ const notice = ref('');
 const showItemModal = ref(false);
 const showBatchModal = ref(false);
 const showPolicyModal = ref(false);
+const enableInitialBatch = ref(false);
 
 useHeaderCreateActions(() =>
   hasPermission('inventory.manage')
@@ -40,7 +42,6 @@ useHeaderCreateActions(() =>
       ]
     : [],
 );
-const itemGroupPopup = ref<'identity' | 'spec' | 'batch' | null>(null);
 
 const policyForm = reactive({
   stock_allocation_strategy: 'fefo',
@@ -78,6 +79,41 @@ const nearOrExpiredCount = computed(() =>
   items.value.flatMap((i) => i.batches || []).filter((b: any) => b.expiry_status !== 'valid' && b.qty_remaining > 0).length,
 );
 const lowStockCount = computed(() => items.value.filter((i) => i.stock_qty <= i.min_stock).length);
+
+useHeaderWidgets(() => [
+  {
+    id: 'total-items',
+    label: 'MASTER OBAT & ALKES',
+    value: items.value.length,
+    meta: 'Standar golongan Indonesia',
+    tone: 'mint',
+    icon: Package,
+  },
+  {
+    id: 'near-ed',
+    label: 'BATCH NEAR-ED / EXPIRED',
+    value: nearOrExpiredCount.value,
+    meta: 'Perlu pengawasan FIFO/FEFO',
+    tone: 'yellow',
+    icon: AlertTriangle,
+  },
+  {
+    id: 'low-stock',
+    label: 'STOK MENIPIS',
+    value: lowStockCount.value,
+    meta: 'Di bawah minimum stok',
+    tone: 'pink',
+    icon: AlertTriangle,
+  },
+  {
+    id: 'stock-strategy',
+    label: 'STRATEGI STOK',
+    value: policyForm.stock_allocation_strategy.toUpperCase(),
+    meta: 'Konfigurasi dinamis RS',
+    tone: 'blue',
+    icon: Settings2,
+  },
+]);
 const filteredItems = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
   if (!q) return items.value;
@@ -145,39 +181,8 @@ onMounted(loadAll);
 
 <template>
   <section class="stack">
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="mint"><Package :size="20" /></span>
-        <div><small>MASTER OBAT & ALKES</small><strong>{{ items.length }}</strong><span class="meta">Standar golongan Indonesia</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="yellow"><AlertTriangle :size="20" /></span>
-        <div><small>BATCH NEAR-ED / EXPIRED</small><strong>{{ nearOrExpiredCount }}</strong><span class="meta">Perlu pengawasan FIFO/FEFO</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="pink"><AlertTriangle :size="20" /></span>
-        <div><small>STOK MENIPIS</small><strong>{{ lowStockCount }}</strong><span class="meta">Di bawah minimum stok</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="blue"><Settings2 :size="20" /></span>
-        <div><small>STRATEGI STOK</small><strong>{{ policyForm.stock_allocation_strategy.toUpperCase() }}</strong><span class="meta">Konfigurasi dinamis RS</span></div>
-      </div>
-    </div>
-
     <p v-if="error" class="alert-err">{{ error }}</p>
     <p v-if="notice" class="alert-ok">{{ notice }}</p>
-
-    <div class="toolbar-row">
-      <div class="row-actions" v-if="hasPermission('inventory.manage')">
-        <button type="button" class="btn-secondary" @click="showPolicyModal = true"><Settings2 :size="14" /> Kebijakan Dinamis</button>
-        <button type="button" class="btn-secondary" @click="showBatchModal = true"><Plus :size="14" /> Terima Batch</button>
-        <button type="button" class="btn-primary" @click="showItemModal = true"><Plus :size="14" /> Tambah Obat/Alkes</button>
-      </div>
-      <div class="row-actions">
-        <div class="search-wrap"><Search :size="15" color="#7A94A6" /><input v-model.trim="searchQuery" placeholder="Cari SKU, obat, golongan..." /></div>
-        <button type="button" class="btn-secondary" @click="loadAll"><RefreshCw :size="14" /> Refresh</button>
-      </div>
-    </div>
 
     <AppDataTable
       title="Stok Obat, Golongan & Batch Kedaluwarsa"
@@ -189,7 +194,11 @@ onMounted(loadAll);
       item-label="barang"
     >
       <template #head-actions>
+        <button v-if="hasPermission('inventory.manage')" type="button" class="btn-secondary btn-sm" @click="showPolicyModal = true">
+          <Settings2 :size="13" /> <span>Kebijakan Dinamis</span>
+        </button>
         <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+        <AppTableWidgetMenu />
       </template>
       <template #head>
         <tr><th>SKU &amp; Nama</th><th>Golongan &amp; Sediaan</th><th>Total Stok</th><th>Batch &amp; ED</th><th>Harga Jual</th></tr>
@@ -232,61 +241,16 @@ onMounted(loadAll);
       </template>
     </AppModal>
 
-    <AppModal :open="showItemModal" title="Tambah Master Obat / Alkes" @close="showItemModal = false; itemGroupPopup = null">
-      <div class="form-stack">
-        <AppGroupField
-          title="1. Identitas & Golongan Obat"
-          :has-data="Boolean(form.sku || form.name)"
-          badge="Wajib"
-          :items="[
-            { label: 'SKU & Nama', value: [form.sku, form.name].filter(Boolean).join(' — ') || '-' },
-            { label: 'Kategori & Golongan', value: `${form.category} · ${form.drug_class}` },
-            { label: 'Kode KFA', value: form.kfa_code || '-' },
-          ]"
-          @open="itemGroupPopup = 'identity'"
-        />
-        <AppGroupField
-          title="2. Sediaan, Harga Jual & Stok Awal"
-          :has-data="Boolean(form.dosage_form || form.strength || form.sell_price_idr)"
-          :items="[
-            { label: 'Sediaan & Dosis', value: [form.dosage_form, form.strength].filter(Boolean).join(' ') || '-' },
-            { label: 'Harga & Stok Awal', value: `${formatIdr(form.sell_price_idr)} · ${form.stock_qty} ${form.unit_label}` },
-          ]"
-          @open="itemGroupPopup = 'spec'"
-        />
-        <AppGroupField
-          title="3. Batch & Kedaluwarsa Awal (Opsional)"
-          :has-data="Boolean(form.initial_batch_no || form.initial_expired_at)"
-          :items="[
-            { label: 'No. Batch', value: form.initial_batch_no || '-' },
-            { label: 'Expired Date', value: form.initial_expired_at || '-' },
-          ]"
-          @open="itemGroupPopup = 'batch'"
-        />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-secondary" @click="showItemModal = false; itemGroupPopup = null">Batal</button>
-        <button type="button" class="btn-primary" @click="createItem">Simpan Barang</button>
-      </template>
-    </AppModal>
-
-    <AppModal
-      :open="Boolean(itemGroupPopup)"
-      nested
-      show-back
-      :title="
-        itemGroupPopup === 'identity'
-          ? 'Identitas & Golongan Obat'
-          : itemGroupPopup === 'spec'
-            ? 'Sediaan, Harga & Stok'
-            : 'Batch & Expired Awal'
-      "
-      @back="itemGroupPopup = null"
-      @close="itemGroupPopup = null"
+    <AppFormModal
+      :open="showItemModal"
+      title="Tambah Master Obat / Alkes"
+      submit-label="Simpan Barang"
+      @close="showItemModal = false"
+      @submit="createItem"
     >
-      <div v-if="itemGroupPopup === 'identity'" class="form-stack">
-        <AppTextField v-model.trim="form.sku" label="SKU" placeholder="OBT-001" required />
-        <AppTextField v-model.trim="form.name" label="Nama Barang / Generik" placeholder="Paracetamol 500mg" required />
+      <AppFormSection title="1. Identitas & Golongan Obat">
+        <AppTextField v-model.trim="form.sku" label="SKU *" placeholder="OBT-001" required />
+        <AppTextField v-model.trim="form.name" label="Nama Barang / Generik *" placeholder="Paracetamol 500mg" required />
         <AppSelect
           v-model="form.category"
           label="Kategori"
@@ -309,22 +273,26 @@ onMounted(loadAll);
           ]"
         />
         <AppTextField v-model.trim="form.kfa_code" label="Kode KFA (Opsional)" placeholder="KFA-..." />
-      </div>
-      <div v-else-if="itemGroupPopup === 'spec'" class="form-stack">
+      </AppFormSection>
+
+      <AppFormSection title="2. Sediaan, Harga Jual & Stok Awal">
         <AppTextField v-model.trim="form.dosage_form" label="Bentuk Sediaan" placeholder="Tablet / Sirup" />
         <AppTextField v-model.trim="form.strength" label="Kekuatan / Dosis" placeholder="500 mg" />
-        <AppTextField v-model.trim="form.unit_label" label="Satuan" placeholder="tablet / botol" required />
-        <AppTextField v-model.number="form.sell_price_idr" type="number" min="0" label="Harga Jual (IDR)" required />
-        <AppTextField v-model.number="form.stock_qty" type="number" min="0" label="Stok Awal" required />
-      </div>
-      <div v-else-if="itemGroupPopup === 'batch'" class="form-stack">
+        <AppTextField v-model.trim="form.unit_label" label="Satuan *" placeholder="tablet / botol" required />
+        <AppTextField v-model.number="form.sell_price_idr" type="number" min="0" label="Harga Jual (IDR) *" required />
+        <AppTextField v-model.number="form.stock_qty" type="number" min="0" label="Stok Awal *" required />
+      </AppFormSection>
+
+      <AppFormSection
+        v-model:enabled="enableInitialBatch"
+        mode="switch"
+        title="3. Batch & Kedaluwarsa Awal (Opsional)"
+        subtitle="Catat nomor batch dan tanggal expired stok awal sekaligus"
+      >
         <AppTextField v-model.trim="form.initial_batch_no" label="No. Batch Awal" placeholder="B-2026-01" />
         <AppTextField v-model="form.initial_expired_at" type="date" label="Tanggal Kedaluwarsa" />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-primary" @click="itemGroupPopup = null">Simpan Bagian</button>
-      </template>
-    </AppModal>
+      </AppFormSection>
+    </AppFormModal>
 
     <AppModal :open="showBatchModal" title="Penerimaan Batch & Expired Date" @close="showBatchModal = false">
       <form id="inv-batch-form" class="form-stack" @submit.prevent="receiveBatch">

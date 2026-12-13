@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
-import { AppFormModal, AppCheckbox, AppGroupField, AppSelect, AppTextField } from '@/components/ui';
+import { AppFormModal, AppFormSection, AppCheckbox, AppSelect, AppTextField } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 
 const props = defineProps<{
@@ -21,7 +21,6 @@ const emit = defineEmits<{
 
 const submitting = ref(false);
 const error = ref('');
-const groupPopup = ref<'identity' | 'routing' | 'appearance' | 'roles' | null>(null);
 
 const form = reactive({
   label: '',
@@ -72,22 +71,13 @@ const selectedRoleNames = computed(() => {
   return names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} (+${names.length - 2})`;
 });
 
-const popupTitle = computed(() => {
-  if (groupPopup.value === 'identity') return '1. Identitas & Tipe Menu';
-  if (groupPopup.value === 'routing') return '2. Routing & Struktur Direktori';
-  if (groupPopup.value === 'appearance') return '3. Tampilan Sidebar';
-  return '4. Hak Akses Role';
-});
-
 watch(
   () => [props.open, props.menu, props.presetParentId] as const,
   ([isOpen, menu, presetParentId]) => {
     if (!isOpen) {
-      groupPopup.value = null;
       return;
     }
     error.value = '';
-    groupPopup.value = null;
     if (menu) {
       form.label = menu.label;
       form.menu_type = menu.menu_type || 'item';
@@ -149,7 +139,6 @@ async function submit() {
       });
       emit('saved', 'Menu baru ditambahkan.');
     }
-    groupPopup.value = null;
     emit('close');
   } catch (err: any) {
     error.value = err.message;
@@ -163,109 +152,52 @@ async function submit() {
   <AppFormModal
     :open="open"
     :title="editingId ? 'Edit Menu / Direktori' : 'Tambah Menu / Direktori'"
-    subtitle="Klik masing-masing bagian untuk mengisi atau mengubah data."
     :submit-label="editingId ? 'Simpan Perubahan' : 'Simpan Menu'"
     :loading="submitting"
     :error="error"
-    @close="groupPopup = null; emit('close')"
+    @close="emit('close')"
     @submit="submit"
   >
-    <AppGroupField
-      title="1. Identitas & Tipe Menu"
-      badge="Wajib"
-      :has-data="Boolean(form.label)"
-      :items="[
-        { label: 'Nama Menu', value: form.label || '-' },
-        { label: 'Tipe Node', value: form.menu_type },
-        { label: 'Subjudul', value: form.subtitle || '-' },
-        { label: 'Status', value: form.is_active ? 'Aktif' : 'Nonaktif' },
-      ]"
-      @open="groupPopup = 'identity'"
-    />
-
-    <AppGroupField
-      title="2. Routing & Struktur Direktori"
-      badge="Wajib"
-      :has-data="Boolean(form.to)"
-      :items="[
-        { label: 'Route Path', value: form.to || '-' },
-        { label: 'Target Modul', value: form.component_key || 'Folder / Grup' },
-        { label: 'Parent Direktori', value: parentLabel },
-        { label: 'Urutan Tampil', value: form.order_num },
-      ]"
-      @open="groupPopup = 'routing'"
-    />
-
-    <AppGroupField
-      title="3. Tampilan Sidebar"
-      :has-data="Boolean(form.icon)"
-      :items="[
-        { label: 'Ikon Sidebar', value: form.icon },
-        { label: 'Warna Pastel', value: form.tone },
-      ]"
-      @open="groupPopup = 'appearance'"
-    />
-
-    <AppGroupField
-      title="4. Hak Akses Role"
-      :badge="`${form.role_ids.length} role`"
-      :has-data="form.role_ids.length > 0"
-      :items="[
-        { label: 'Role Diizinkan', value: selectedRoleNames },
-      ]"
-      @open="groupPopup = 'roles'"
-    />
-  </AppFormModal>
-
-  <AppFormModal
-    :open="Boolean(groupPopup)"
-    nested
-    show-back
-    :title="popupTitle"
-    submit-label="Simpan Bagian"
-    cancel-label="Kembali"
-    @back="groupPopup = null"
-    @close="groupPopup = null"
-    @submit="groupPopup = null"
-  >
-    <div v-if="groupPopup === 'identity'" class="form-stack">
+    <AppFormSection title="1. Identitas & Tipe Menu">
       <AppTextField v-model.trim="form.label" label="Nama Menu / Kategori *" placeholder="Contoh: Pelayanan Klinis" required />
       <AppSelect v-model="form.menu_type" label="Tipe Node" :options="menuTypeOptions" />
       <AppTextField v-model.trim="form.subtitle" label="Subjudul (Opsional)" placeholder="Keterangan singkat" />
       <AppCheckbox v-model="form.is_active" label="Menu Aktif Ditampilkan" />
-    </div>
+    </AppFormSection>
 
-    <div v-else-if="groupPopup === 'routing'" class="form-stack">
+    <AppFormSection title="2. Routing & Struktur Direktori">
       <AppTextField v-model.trim="form.to" label="Route Path *" placeholder="/rawat-jalan atau #folder" required />
       <AppSelect v-model="form.component_key" label="Target Modul Fitur" :options="componentOptions" />
       <AppSelect v-model="form.parent_id" label="Parent Direktori (Opsional)" :options="parentOptions" clearable />
       <AppTextField v-model.number="form.order_num" type="number" label="Urutan Tampil *" required />
-    </div>
+    </AppFormSection>
 
-    <div v-else-if="groupPopup === 'appearance'" class="form-stack">
+    <AppFormSection title="3. Tampilan Sidebar">
       <AppSelect v-model="form.icon" label="Ikon Sidebar" :options="iconOptions" />
       <AppSelect v-model="form.tone" label="Warna Pastel Ikon" :options="toneOptions" />
-    </div>
+    </AppFormSection>
 
-    <div v-else-if="groupPopup === 'roles'" class="checkbox-grid">
-      <div class="checkbox-grid-head">
-        <span class="checkbox-grid-title">Role yang Dapat Mengakses</span>
-        <div class="checkbox-grid-meta">
-          <span class="checkbox-grid-count">{{ form.role_ids.length }}/{{ roles.length }}</span>
-          <button type="button" class="checkbox-grid-toggle" @click="toggleAllRoles">
-            {{ form.role_ids.length === roles.length ? 'Kosongkan' : 'Pilih Semua' }}
-          </button>
+    <AppFormSection title="4. Hak Akses Role">
+      <div class="checkbox-grid">
+        <div class="checkbox-grid-head">
+          <span class="checkbox-grid-title">Role yang Dapat Mengakses</span>
+          <div class="checkbox-grid-meta">
+            <span class="checkbox-grid-count">{{ form.role_ids.length }}/{{ roles.length }}</span>
+            <button type="button" class="checkbox-grid-toggle" @click="toggleAllRoles">
+              {{ form.role_ids.length === roles.length ? 'Kosongkan' : 'Pilih Semua' }}
+            </button>
+          </div>
+        </div>
+        <div class="checkbox-grid-items">
+          <label v-for="r in roles" :key="r.id" class="check-chip">
+            <span class="check-chip-main">
+              <input type="checkbox" :checked="form.role_ids.includes(r.id)" @change="toggleRoleId(r.id)" />
+              <span>{{ r.name }}</span>
+            </span>
+            <span class="check-chip-meta">{{ form.role_ids.includes(r.id) ? 'Diizinkan' : r.slug }}</span>
+          </label>
         </div>
       </div>
-      <div class="checkbox-grid-items">
-        <label v-for="r in roles" :key="r.id" class="check-chip">
-          <span class="check-chip-main">
-            <input type="checkbox" :checked="form.role_ids.includes(r.id)" @change="toggleRoleId(r.id)" />
-            <span>{{ r.name }}</span>
-          </span>
-          <span class="check-chip-meta">{{ form.role_ids.includes(r.id) ? 'Diizinkan' : r.slug }}</span>
-        </label>
-      </div>
-    </div>
+    </AppFormSection>
   </AppFormModal>
 </template>

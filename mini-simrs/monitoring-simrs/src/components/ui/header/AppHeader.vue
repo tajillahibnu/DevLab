@@ -60,9 +60,11 @@ const notifMenuRef = ref<HTMLElement | null>(null);
 const aboutOpen = ref(false);
 
 const createActions = computed(() => activeHeaderCreateActions.value);
-const hasTableSearch = computed(() => activeHeaderSearch.value !== null);
+const hasTableSearch = computed(
+  () => activeHeaderSearch.value !== null && activeHeaderSearch.value.enabled.value,
+);
 const tableSearchPlaceholder = computed(
-  () => activeHeaderSearch.value?.placeholder || 'Cari data pada tabel...',
+  () => activeHeaderSearch.value?.placeholder.value || 'Cari data pada tabel...',
 );
 const tableSearchQuery = computed({
   get: () => activeHeaderSearch.value?.query.value ?? '',

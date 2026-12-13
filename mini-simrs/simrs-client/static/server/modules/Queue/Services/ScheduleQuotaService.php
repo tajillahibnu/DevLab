@@ -105,13 +105,28 @@ class ScheduleQuotaService
             }
 
             $targetDay = Carbon::parse($date)->isoWeekday();
-            if ($targetDay !== $schedule->day_of_week) {
-                throw ValidationException::withMessages(['reservation_date' => ['Tanggal reservasi tidak sesuai hari praktik dokter.']]);
+            if ($targetDay !== (int) $schedule->day_of_week) {
+                $dayNames = [
+                    1 => 'Senin',
+                    2 => 'Selasa',
+                    3 => 'Rabu',
+                    4 => 'Kamis',
+                    5 => 'Jumat',
+                    6 => 'Sabtu',
+                    7 => 'Minggu',
+                ];
+                $expectedDay = $dayNames[(int) $schedule->day_of_week] ?? "Hari ke-{$schedule->day_of_week}";
+                $chosenDay = $dayNames[$targetDay] ?? "Hari ke-{$targetDay}";
+                throw ValidationException::withMessages([
+                    'reservation_date' => ["Tanggal reservasi ({$chosenDay}) tidak sesuai hari praktik dokter ({$expectedDay})."],
+                ]);
             }
 
-            if ($slotTime < $schedule->start_time || $slotTime > $schedule->end_time) {
+            $startHm = substr((string) $schedule->start_time, 0, 5);
+            $endHm = substr((string) $schedule->end_time, 0, 5);
+            if ($slotTime < $startHm || $slotTime > $endHm) {
                 throw ValidationException::withMessages([
-                    'slot_time' => ["Jam slot harus berada di rentang praktik {$schedule->start_time} - {$schedule->end_time}."],
+                    'slot_time' => ["Jam slot harus berada di rentang praktik {$startHm} - {$endHm}."],
                 ]);
             }
 

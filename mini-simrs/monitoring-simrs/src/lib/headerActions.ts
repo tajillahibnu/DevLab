@@ -5,6 +5,8 @@ export interface HeaderCreateAction {
   id: string;
   label: string;
   subtitle?: string;
+  badge?: string;
+  badgeTone?: 'teal' | 'blue' | 'neutral';
   icon?: Component;
   onClick: () => void;
 }

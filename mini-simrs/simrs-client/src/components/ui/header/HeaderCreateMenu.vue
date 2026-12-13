@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { ChevronDown, ChevronRight, Plus } from 'lucide-vue-next';
+import { ChevronRight, ChevronsUpDown, Plus } from 'lucide-vue-next';
 import type { HeaderCreateAction } from '@/lib/headerActions';
 
 const props = defineProps<{
@@ -91,7 +91,7 @@ onUnmounted(() => {
       <span class="btn-topbar-create-icon"><Plus :size="14" :stroke-width="2.4" /></span>
       <span>Tambah</span>
       <span v-if="hasMultiple" class="btn-topbar-create-caret" aria-hidden="true">
-        <ChevronDown :size="13" class="create-chevron" :class="{ open: menuOpen }" />
+        <ChevronsUpDown :size="13" class="create-chevron" :class="{ open: menuOpen }" />
       </span>
     </button>
 
@@ -114,7 +114,16 @@ onUnmounted(() => {
             <component :is="act.icon || Plus" :size="16" />
           </span>
           <span class="create-popover-text">
-            <strong>{{ act.label }}</strong>
+            <span class="create-popover-label-row">
+              <strong>{{ act.label }}</strong>
+              <span
+                v-if="act.badge"
+                class="create-popover-badge"
+                :class="`is-${act.badgeTone || 'neutral'}`"
+              >
+                {{ act.badge }}
+              </span>
+            </span>
             <small v-if="act.subtitle">{{ act.subtitle }}</small>
           </span>
           <ChevronRight :size="14" class="create-popover-arrow" aria-hidden="true" />

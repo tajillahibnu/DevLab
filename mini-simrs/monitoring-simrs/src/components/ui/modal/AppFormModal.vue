@@ -15,6 +15,7 @@ withDefaults(
     wide?: boolean;
     nested?: boolean;
     showBack?: boolean;
+    flushBody?: boolean;
   }>(),
   {
     subtitle: '',
@@ -26,6 +27,7 @@ withDefaults(
     wide: false,
     nested: false,
     showBack: false,
+    flushBody: false,
   },
 );
 
@@ -46,6 +48,7 @@ const formId = useId();
     :wide="wide"
     :nested="nested"
     :show-back="showBack"
+    :flush-body="flushBody"
     @close="emit('close')"
     @back="emit('back')"
   >

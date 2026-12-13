@@ -5,6 +5,7 @@ import {
   AppButton,
   AppDataTable,
   AppRowMenu,
+  AppTableWidgetMenu,
   AppTabs,
   type AppRowMenuItem,
   type AppTabItem,
@@ -12,6 +13,7 @@ import {
 import { apiFetch, fetchMe, hasPermission } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
+import { useHeaderWidgets } from '@/lib/headerWidgets';
 import { resolveMenuIcon } from '@/lib/menuIcons';
 import MenuFormModal from '../components/MenuFormModal.vue';
 import { type MenuTreeNode } from '../components/MenuTreeBranch.vue';
@@ -20,7 +22,14 @@ import UserMultiRoleModal from '../components/UserMultiRoleModal.vue';
 
 const activeTab = ref<'menus' | 'roles' | 'users'>('menus');
 const expandedIds = ref<Set<string | number>>(new Set());
-const searchQuery = useHeaderSearch('Cari menu, modul, role, atau staf...');
+const searchQuery = useHeaderSearch({
+  placeholder: () => {
+    if (activeTab.value === 'menus') return 'Cari nama menu, route, atau modul...';
+    if (activeTab.value === 'roles') return 'Cari nama role, slug, atau deskripsi...';
+    return 'Cari nama staf, username, email, atau role...';
+  },
+  scopeKey: () => activeTab.value,
+});
 
 const mgmtTabs = computed<AppTabItem[]>(() => [
   { value: 'menus', label: 'Menu & Direktori', icon: FolderTree, count: filteredMenusCount.value },
@@ -30,6 +39,33 @@ const mgmtTabs = computed<AppTabItem[]>(() => [
 const loading = ref(false);
 const error = ref('');
 const notice = ref('');
+
+useHeaderWidgets(() => [
+  {
+    id: 'rbac-menus',
+    label: 'DIREKTORI MENU',
+    value: menus.value.length,
+    meta: 'Struktur navigasi & kategori',
+    tone: 'blue',
+    icon: FolderTree,
+  },
+  {
+    id: 'rbac-roles',
+    label: 'ROLE & HAK AKSES',
+    value: roles.value.length,
+    meta: `${roles.value.filter((r) => r.is_active).length} role aktif`,
+    tone: 'mint',
+    icon: ShieldCheck,
+  },
+  {
+    id: 'rbac-users',
+    label: 'PENGGUNA TERDAFTAR',
+    value: users.value.length,
+    meta: 'Multi-role & role default login',
+    tone: 'lavender',
+    icon: Users,
+  },
+]);
 
 const menus = ref<any[]>([]);
 const componentKeys = ref<string[]>([]);
@@ -51,7 +87,7 @@ const userRoleModalOpen = ref(false);
 const editingUser = ref<any | null>(null);
 
 const menuTree = computed<MenuTreeNode[]>(() => {
-  const q = searchQuery.value.trim().toLowerCase();
+  const q = activeTab.value === 'menus' ? searchQuery.value.trim().toLowerCase() : '';
   const list = [...menus.value].sort((a, b) => (a.order_num ?? 0) - (b.order_num ?? 0) || a.id - b.id);
   if (q) {
     return list
@@ -81,12 +117,12 @@ const menuTree = computed<MenuTreeNode[]>(() => {
 });
 
 const filteredMenusCount = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
+  const q = activeTab.value === 'menus' ? searchQuery.value.trim().toLowerCase() : '';
   return q ? menuTree.value.length : menus.value.length;
 });
 
 const filteredRoles = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
+  const q = activeTab.value === 'roles' ? searchQuery.value.trim().toLowerCase() : '';
   if (!q) return roles.value;
   return roles.value.filter((r) =>
     [r.name, r.slug, r.description].filter(Boolean).some((v) => String(v).toLowerCase().includes(q)),
@@ -94,7 +130,7 @@ const filteredRoles = computed(() => {
 });
 
 const filteredUsers = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
+  const q = activeTab.value === 'users' ? searchQuery.value.trim().toLowerCase() : '';
   if (!q) return users.value;
   return users.value.filter((u) =>
     [u.name, u.username, u.email, u.role].filter(Boolean).some((v) => String(v).toLowerCase().includes(q)),
@@ -211,17 +247,6 @@ useHeaderCreateActions(() => {
 
     <div class="toolbar-row">
       <AppTabs v-model="activeTab" :items="mgmtTabs" aria-label="Tab Manajemen Menu & Role" />
-
-      <button
-        type="button"
-        class="icon-ghost-btn"
-        :disabled="loading"
-        title="Segarkan data"
-        aria-label="Segarkan data"
-        @click="loadAll"
-      >
-        <RefreshCw :size="14" :class="{ 'spin-icon': loading }" />
-      </button>
     </div>
 
     <AppDataTable
@@ -252,6 +277,17 @@ useHeaderCreateActions(() => {
         >
           Tutup Semua
         </AppButton>
+        <button
+          type="button"
+          class="tbl-reload-btn"
+          :disabled="loading"
+          title="Muat ulang data"
+          @click="loadAll"
+        >
+          <RefreshCw :size="13" :class="{ 'spin-icon': loading }" />
+          <span>Muat Ulang</span>
+        </button>
+        <AppTableWidgetMenu />
       </template>
 
       <template #head>
@@ -379,6 +415,20 @@ useHeaderCreateActions(() => {
       :shown-count="filteredRoles.length"
       :total-count="roles.length"
     >
+      <template #head-actions>
+        <button
+          type="button"
+          class="tbl-reload-btn"
+          :disabled="loading"
+          title="Muat ulang data"
+          @click="loadAll"
+        >
+          <RefreshCw :size="13" :class="{ 'spin-icon': loading }" />
+          <span>Muat Ulang</span>
+        </button>
+        <AppTableWidgetMenu />
+      </template>
+
       <template #head>
         <tr>
           <th>Role</th>
@@ -452,6 +502,20 @@ useHeaderCreateActions(() => {
       :shown-count="filteredUsers.length"
       :total-count="users.length"
     >
+      <template #head-actions>
+        <button
+          type="button"
+          class="tbl-reload-btn"
+          :disabled="loading"
+          title="Muat ulang data"
+          @click="loadAll"
+        >
+          <RefreshCw :size="13" :class="{ 'spin-icon': loading }" />
+          <span>Muat Ulang</span>
+        </button>
+        <AppTableWidgetMenu />
+      </template>
+
       <template #head>
         <tr>
           <th>Pengguna</th>

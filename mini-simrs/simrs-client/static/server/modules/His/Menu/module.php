@@ -4,8 +4,8 @@ return [
     'key' => 'his',
     'name' => 'Pelayanan Klinis (HIS)',
     'required_tables' => ['patients', 'encounters'],
-    'component_keys' => ['rawat-jalan', 'layanan'],
-    'icons' => ['Stethoscope', 'Activity'],
+    'component_keys' => ['pasien', 'rawat-jalan', 'layanan'],
+    'icons' => ['Users', 'Stethoscope', 'Activity'],
     'categories' => [
         'klinis' => [
             'label' => 'Pelayanan Klinis',
@@ -15,6 +15,17 @@ return [
         ],
     ],
     'menus' => [
+        [
+            'label' => 'Data Pasien & RM',
+            'subtitle' => 'Registrasi & master rekam medis pasien',
+            'icon' => 'Users',
+            'tone' => 'mint',
+            'to' => '/pasien',
+            'category' => 'klinis',
+            'order_num' => 15,
+            'component_key' => 'pasien',
+            'roles' => ['superadmin', 'admin_rs', 'pendaftaran', 'perawat', 'dokter'],
+        ],
         [
             'label' => 'Rawat Jalan & SOAP',
             'subtitle' => 'Asesmen awal & pemeriksaan dokter',
@@ -39,7 +50,7 @@ return [
         ],
     ],
     'permissions' => [
-        ['slug' => 'patients.manage', 'component_key' => 'rawat-jalan', 'description' => 'Registrasi & kelola pasien'],
+        ['slug' => 'patients.manage', 'component_key' => 'pasien', 'description' => 'Registrasi & kelola pasien'],
         ['slug' => 'rajal.view', 'component_key' => 'rawat-jalan', 'description' => 'Lihat kunjungan rawat jalan'],
         ['slug' => 'rajal.soap', 'component_key' => 'rawat-jalan', 'description' => 'Isi & finalisasi SOAP'],
     ],

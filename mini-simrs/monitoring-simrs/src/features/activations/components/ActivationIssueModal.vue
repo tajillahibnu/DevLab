@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
-import { AppFormModal, AppGroupField, AppSelect, AppTextArea } from '@/components/ui';
+import { AppFormModal, AppFormSection, AppSelect, AppTextArea } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 
 const props = defineProps<{
@@ -89,15 +89,7 @@ async function submit() {
     @close="emit('close')"
     @submit="submit"
   >
-    <AppGroupField
-      title="1. Order Terverifikasi & Jalur Aktivasi"
-      badge="Wajib"
-      initial-mode="edit"
-      :items="[
-        { label: 'Order', value: selectedOrder ? `${selectedOrder.order_number} · ${selectedOrder.organization?.name}` : 'Belum dipilih' },
-        { label: 'Jalur Aktivasi', value: form.channel === 'offline_secret' ? 'Secret Data Offline (.lic)' : 'Link / Token Claim Online' },
-      ]"
-    >
+    <AppFormSection title="1. Order Terverifikasi & Jalur Aktivasi">
       <AppSelect
         v-model="form.order_id"
         label="Order Terverifikasi"
@@ -114,17 +106,9 @@ async function submit() {
           { value: 'online_link', label: 'Link / Token Claim Online', subtitle: 'Sinkronisasi internet', disabled: selectedOrder?.installation?.connectivity_mode === 'offline' },
         ]"
       />
-    </AppGroupField>
+    </AppFormSection>
 
-    <AppGroupField
-      title="2. Request Code & Penanganan Saldo Sisa"
-      :badge="requiresBalanceNote ? 'Wajib' : undefined"
-      :initial-mode="requiresBalanceNote ? 'edit' : 'view'"
-      :items="[
-        { label: 'Request Code', value: form.request_code_raw ? `${form.request_code_raw.slice(0, 32)}...` : '-' },
-        { label: 'Catatan Saldo Sisa', value: form.remaining_balance_handling_note || '-' },
-      ]"
-    >
+    <AppFormSection title="2. Request Code & Penanganan Saldo Sisa">
       <AppTextArea
         v-model.trim="form.request_code_raw"
         label="Request Code dari simrs-client (Opsional)"
@@ -143,6 +127,6 @@ async function submit() {
           :required="requiresBalanceNote"
         />
       </div>
-    </AppGroupField>
+    </AppFormSection>
   </AppFormModal>
 </template>

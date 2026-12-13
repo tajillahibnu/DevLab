@@ -1,15 +1,33 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { ClipboardCheck, HeartPulse, Plus, Printer, RefreshCw, Search, Stethoscope, UserPlus, Users } from 'lucide-vue-next';
-import { AppCheckbox, AppDataTable, AppGroupField, AppModal, AppSelect, AppTabs, AppTextArea, AppTextField } from '@/components/ui';
+import { ClipboardCheck, HeartPulse, Printer, RefreshCw, Stethoscope, UserPlus, Users } from 'lucide-vue-next';
+import { AppCheckbox, AppDataTable, AppFormModal, AppFormSection, AppModal, AppSelect, AppTableWidgetMenu, AppTextArea, AppTextField } from '@/components/ui';
 import { apiFetch, executePrint, formatIdr, hasPermission, refreshPrintStatus } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
-import { useHeaderSearch } from '@/lib/headerSearch';
+import {
+  PATIENT_ADVANCE_SEARCH_FIELDS,
+  createPatientAdvanceFilterState,
+  matchesPatientAdvance,
+  useHeaderSearch,
+} from '@/lib/headerSearch';
+import { useHeaderWidgets } from '@/lib/headerWidgets';
+import PatientFormModal from '@/features/pasien/components/PatientFormModal.vue';
+import PatientSearchPicker from '@/features/pasien/components/PatientSearchPicker.vue';
+import { usePatientLookup } from '@/features/pasien/composables/usePatientLookup';
 
-const activeTab = ref<'encounters' | 'patients'>('encounters');
-const searchQuery = useHeaderSearch('Cari kunjungan, pasien, atau no. RM...');
+const advancedFilters = createPatientAdvanceFilterState();
+const searchQuery = useHeaderSearch({
+  placeholder: 'Cari no. kunjungan, pasien, alamat, no. RM, no. KTP, poli, atau dokter...',
+  advancedTitle: 'Mode Advance · Cari Pasien Kunjungan',
+  advancedSubtitle:
+    'Cari pasien tanpa No. KTP atau No. RM menggunakan kombinasi nama, alamat, tgl lahir, atau no. HP.',
+  advancedFields: PATIENT_ADVANCE_SEARCH_FIELDS,
+  advancedValues: advancedFilters,
+  advancedMatchCount: () => filteredEncounters.value.length,
+});
 
-const patients = ref<any[]>([]);
+const patientLookup = usePatientLookup();
+const patients = patientLookup.patients;
 const encounters = ref<any[]>([]);
 const schedulesToday = ref<any[]>([]);
 const units = ref<any[]>([]);
@@ -23,15 +41,29 @@ const notice = ref('');
 const showPatientModal = ref(false);
 const showEncounterModal = ref(false);
 
+function resetEncounterModalForm() {
+  error.value = '';
+  encForm.patient_id = '';
+  encForm.chief_complaint = '';
+}
+
+function openEncounterModal() {
+  resetEncounterModalForm();
+  showEncounterModal.value = true;
+}
+
+function closeEncounterModal() {
+  showEncounterModal.value = false;
+  resetEncounterModalForm();
+}
+
 useHeaderCreateActions(() => [
   {
     id: 'encounter',
     label: 'Daftarkan Kunjungan',
     subtitle: 'Registrasi kunjungan rawat jalan baru',
     icon: Stethoscope,
-    onClick: () => {
-      showEncounterModal.value = true;
-    },
+    onClick: openEncounterModal,
   },
   {
     id: 'patient',
@@ -43,11 +75,8 @@ useHeaderCreateActions(() => [
     },
   },
 ]);
-const patientGroupPopup = ref<'identity' | 'profile' | null>(null);
-const assessGroupPopup = ref<'vitals' | 'biometry' | 'complaint' | null>(null);
-const rmeGroupPopup = ref<'soap' | 'order' | 'rx' | null>(null);
+const rmeTab = ref<'soap' | 'order' | 'rx'>('soap');
 
-const patientForm = reactive({ name: '', nik: '', bpjs_number: '', gender: 'L', birth_date: '', phone: '' });
 const encForm = reactive({
   patient_id: '' as string | number,
   doctor_schedule_id: '' as string | number,
@@ -88,15 +117,55 @@ const compoundForm = reactive({
 const medicineItems = computed(() => items.value.filter((i) => i.category === 'medicine' && i.is_active));
 const readyCount = computed(() => encounters.value.filter((e) => e.status === 'ready_for_doctor').length);
 const completedCount = computed(() => encounters.value.filter((e) => e.status === 'completed' || e.status === 'billed').length);
-const filteredEncounters = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
-  if (!q) return encounters.value;
-  return encounters.value.filter((e) => `${e.encounter_no} ${e.patient?.name || ''} ${e.patient?.mrn || ''} ${e.doctor?.name || ''}`.toLowerCase().includes(q));
+
+useHeaderWidgets(() => {
+  const totalEnc = encounters.value.length;
+  const readyPct = totalEnc > 0 ? Math.round((readyCount.value / totalEnc) * 100) : 0;
+  const donePct = totalEnc > 0 ? Math.round((completedCount.value / totalEnc) * 100) : 0;
+  return [
+    {
+      id: 'encounters',
+      label: 'Total Kunjungan',
+      value: totalEnc,
+      meta: 'Terdaftar di poli',
+      tone: 'blue',
+      icon: Stethoscope,
+    },
+    {
+      id: 'ready',
+      label: 'Siap Diperiksa Dokter',
+      value: readyCount.value,
+      meta: 'Asesmen awal selesai',
+      tone: 'pink',
+      icon: HeartPulse,
+      progressPercent: readyPct,
+      progressLabel: `${readyCount.value} / ${totalEnc} (${readyPct}%)`,
+    },
+    {
+      id: 'completed',
+      label: 'Selesai / Billed',
+      value: completedCount.value,
+      meta: 'SOAP terfinalisasi',
+      tone: 'mint',
+      icon: ClipboardCheck,
+      progressPercent: donePct,
+      progressLabel: `${completedCount.value} / ${totalEnc} (${donePct}%)`,
+    },
+    {
+      id: 'patients',
+      label: 'Master Pasien',
+      value: patients.value.length,
+      meta: 'Rekam medis terdaftar',
+      tone: 'lavender',
+      icon: Users,
+    },
+  ];
 });
-const filteredPatients = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
-  if (!q) return patients.value;
-  return patients.value.filter((p) => `${p.mrn} ${p.name} ${p.nik || ''} ${p.bpjs_number || ''}`.toLowerCase().includes(q));
+const filteredEncounters = computed(() => {
+  const q = searchQuery.value;
+  return encounters.value.filter((e) =>
+    matchesPatientAdvance(e.patient, q, advancedFilters, [e.encounter_no, e.unit?.name, e.doctor?.name]),
+  );
 });
 
 async function loadAll() {
@@ -119,7 +188,6 @@ async function loadAll() {
     items.value = invRes.items;
     services.value = (svcRes.services || []).filter((s) => s.is_active);
 
-    if (!encForm.patient_id && patients.value.length) encForm.patient_id = patients.value[0].id;
     if (!encForm.doctor_schedule_id && schedulesToday.value.length) encForm.doctor_schedule_id = schedulesToday.value[0].id;
     if (!encForm.unit_id && units.value.length) encForm.unit_id = units.value[0].id;
     if (!encForm.doctor_id && doctors.value.length) encForm.doctor_id = doctors.value[0].id;
@@ -131,24 +199,23 @@ async function loadAll() {
   }
 }
 
-async function createPatient() {
-  error.value = '';
-  try {
-    await apiFetch('/api/patients', { method: 'POST', body: JSON.stringify(patientForm) });
-    patientForm.name = '';
-    patientForm.nik = '';
-    patientForm.bpjs_number = '';
-    patientForm.phone = '';
-    showPatientModal.value = false;
-    notice.value = 'Pasien baru berhasil didaftarkan.';
-    await loadAll();
-  } catch (err: any) {
-    error.value = err.message;
+async function handlePatientSaved(patient: any, message: string) {
+  if (patient && !patients.value.some((p) => p.id === patient.id)) {
+    patients.value.unshift(patient);
   }
+  if (patient?.id && showEncounterModal.value) {
+    encForm.patient_id = patient.id;
+  }
+  notice.value = message;
+  await loadAll();
 }
 
 async function createEncounter() {
   error.value = '';
+  if (!encForm.patient_id) {
+    error.value = 'Cari dan pilih pasien terlebih dahulu (No. RM, nama, alamat, atau no. KTP).';
+    return;
+  }
   try {
     const sched = schedulesToday.value.find((s) => s.id === Number(encForm.doctor_schedule_id));
     await apiFetch('/api/encounters', {
@@ -161,6 +228,7 @@ async function createEncounter() {
         chief_complaint: encForm.chief_complaint,
       }),
     });
+    encForm.patient_id = '';
     encForm.chief_complaint = '';
     showEncounterModal.value = false;
     notice.value = 'Kunjungan dibuka (menunggu Asesmen Awal / Pemeriksaan).';
@@ -311,45 +379,10 @@ onMounted(loadAll);
 
 <template>
   <section class="stack">
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="blue"><Stethoscope :size="20" /></span>
-        <div><small>TOTAL KUNJUNGAN</small><strong>{{ encounters.length }}</strong><span class="meta">Terdaftar di poli</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="pink"><HeartPulse :size="20" /></span>
-        <div><small>SIAP DIPERIKSA DOKTER</small><strong>{{ readyCount }}</strong><span class="meta">Asesmen awal selesai</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="mint"><ClipboardCheck :size="20" /></span>
-        <div><small>SELESAI / BILLED</small><strong>{{ completedCount }}</strong><span class="meta">SOAP terfinalisasi</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="lavender"><Users :size="20" /></span>
-        <div><small>MASTER PASIEN</small><strong>{{ patients.length }}</strong><span class="meta">Rekam medis terdaftar</span></div>
-      </div>
-    </div>
-
     <p v-if="error" class="alert-err">{{ error }}</p>
     <p v-if="notice" class="alert-ok">{{ notice }}</p>
 
-    <div class="toolbar-row">
-      <AppTabs
-        v-model="activeTab"
-        :items="[
-          { value: 'encounters', label: 'Daftar Kunjungan', count: filteredEncounters.length },
-          { value: 'patients', label: 'Master Pasien (RM)', count: filteredPatients.length },
-        ]"
-        aria-label="Tab Rawat Jalan"
-      />
-      <div class="row-actions">
-        <div class="search-wrap"><Search :size="15" color="#7A94A6" /><input v-model.trim="searchQuery" placeholder="Cari RM, nama pasien, dokter..." /></div>
-        <button type="button" class="btn-secondary" @click="loadAll"><RefreshCw :size="14" /> Refresh</button>
-      </div>
-    </div>
-
     <AppDataTable
-      v-if="activeTab === 'encounters'"
       title="Kunjungan Rawat Jalan"
       :badge="`${filteredEncounters.length} Kunjungan`"
       :is-empty="filteredEncounters.length === 0"
@@ -360,6 +393,7 @@ onMounted(loadAll);
     >
       <template #head-actions>
         <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+        <AppTableWidgetMenu />
       </template>
       <template #head>
         <tr><th>No. Kunjungan</th><th>Pasien</th><th>Poli, Ruang &amp; Dokter</th><th>Status</th><th>Asesmen &amp; SOAP</th><th>Aksi</th></tr>
@@ -383,99 +417,20 @@ onMounted(loadAll);
       </template>
     </AppDataTable>
 
-    <AppDataTable
-      v-else
-      title="Master Pasien"
-      :badge="`${filteredPatients.length} Pasien`"
-      :is-empty="filteredPatients.length === 0"
-      empty-text="Belum ada data pasien yang cocok."
-      :shown-count="filteredPatients.length"
-      :total-count="patients.length"
-      item-label="pasien"
-    >
-      <template #head-actions>
-        <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
-      </template>
-      <template #head>
-        <tr><th>No. RM</th><th>Nama Pasien</th><th>NIK / BPJS</th><th>Tgl Lahir</th><th>Kontak</th></tr>
-      </template>
-      <template #body>
-        <tr v-for="p in filteredPatients" :key="p.id">
-          <td><code>{{ p.mrn }}</code></td>
-          <td><strong>{{ p.name }}</strong> ({{ p.gender }})</td>
-          <td class="mono-num">NIK: {{ p.nik || '-' }}<div class="sub">BPJS: {{ p.bpjs_number || '-' }}</div></td>
-          <td class="mono-num">{{ p.birth_date || '-' }}</td>
-          <td>{{ p.phone || '-' }}</td>
-        </tr>
-      </template>
-    </AppDataTable>
+    <PatientFormModal
+      :open="showPatientModal"
+      :nested="showEncounterModal"
+      @close="showPatientModal = false"
+      @saved="handlePatientSaved"
+    />
 
-    <!-- MODALS (worklist single-column 480px HIS dialog + Group Popup pattern) -->
-    <AppModal :open="showPatientModal" title="Registrasi Pasien Baru" @close="showPatientModal = false; patientGroupPopup = null">
-      <div class="form-stack">
-        <AppGroupField
-          title="1. Identitas Pasien (Nama, NIK / BPJS)"
-          :has-data="Boolean(patientForm.name || patientForm.nik || patientForm.bpjs_number)"
-          badge="Wajib"
-          :items="[
-            { label: 'Nama Lengkap', value: patientForm.name },
-            { label: 'NIK KTP / BPJS', value: [patientForm.nik, patientForm.bpjs_number].filter(Boolean).join(' · ') || '-' },
-          ]"
-          @open="patientGroupPopup = 'identity'"
-        />
-        <AppGroupField
-          title="2. Detail Profil Kelahiran & Kontak"
-          :has-data="Boolean(patientForm.birth_date || patientForm.phone || patientForm.gender)"
-          :items="[
-            { label: 'Jenis Kelamin', value: patientForm.gender === 'P' ? 'Perempuan' : 'Laki-laki' },
-            { label: 'Tanggal Lahir & HP', value: [patientForm.birth_date, patientForm.phone].filter(Boolean).join(' · ') || '-' },
-          ]"
-          @open="patientGroupPopup = 'profile'"
-        />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-secondary" @click="showPatientModal = false; patientGroupPopup = null">Batal</button>
-        <button type="button" class="btn-primary" @click="createPatient">Simpan Pasien (Auto No. RM)</button>
-      </template>
-    </AppModal>
-
-    <AppModal
-      :open="Boolean(patientGroupPopup)"
-      nested
-      show-back
-      :title="patientGroupPopup === 'identity' ? 'Identitas Pasien' : 'Detail Profil & Kontak'"
-      @back="patientGroupPopup = null"
-      @close="patientGroupPopup = null"
-    >
-      <div v-if="patientGroupPopup === 'identity'" class="form-stack">
-        <AppTextField v-model.trim="patientForm.name" label="Nama Lengkap Pasien" placeholder="Sesuai identitas resmi" required />
-        <AppTextField v-model.trim="patientForm.nik" label="NIK KTP (16 Digit)" placeholder="3201..." guide-text="Digunakan untuk verifikasi Kiosk & SatuSehat" />
-        <AppTextField v-model.trim="patientForm.bpjs_number" label="No. Kartu BPJS" placeholder="000..." />
-      </div>
-      <div v-else-if="patientGroupPopup === 'profile'" class="form-stack">
-        <AppSelect
-          v-model="patientForm.gender"
-          label="Jenis Kelamin"
-          :options="[
-            { value: 'L', label: 'Laki-laki' },
-            { value: 'P', label: 'Perempuan' },
-          ]"
-        />
-        <AppTextField v-model="patientForm.birth_date" type="date" label="Tanggal Lahir" />
-        <AppTextField v-model.trim="patientForm.phone" type="tel" label="No. HP / WhatsApp" placeholder="0812..." />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-primary" @click="patientGroupPopup = null">Simpan Bagian</button>
-      </template>
-    </AppModal>
-
-    <AppModal :open="showEncounterModal" title="Buka Kunjungan Rawat Jalan" @close="showEncounterModal = false">
+    <AppModal :open="showEncounterModal" title="Buka Kunjungan Rawat Jalan" @close="closeEncounterModal">
       <form id="rajal-enc-form" class="form-stack" @submit.prevent="createEncounter">
-        <AppSelect
+        <PatientSearchPicker
           v-model="encForm.patient_id"
-          label="Pasien (No. RM / Nama)"
-          searchable
-          :options="patients.map((p) => ({ value: p.id, label: `${p.mrn} — ${p.name}`, subtitle: p.nik || p.bpjs_number || 'Pasien terdaftar' }))"
+          :lookup="patientLookup"
+          :allow-create="hasPermission('patients.manage')"
+          @create="showPatientModal = true"
         />
         <AppSelect
           v-model="encForm.doctor_schedule_id"
@@ -486,87 +441,43 @@ onMounted(loadAll);
         <AppTextField v-model.trim="encForm.chief_complaint" label="Keluhan Awal Pasien" placeholder="Ringkasan keluhan saat registrasi" />
       </form>
       <template #footer>
-        <button type="button" class="btn-secondary" @click="showEncounterModal = false">Batal</button>
+        <button type="button" class="btn-secondary" @click="closeEncounterModal">Batal</button>
         <button type="submit" form="rajal-enc-form" class="btn-primary">Daftarkan Kunjungan</button>
       </template>
     </AppModal>
 
-    <AppModal :open="Boolean(assessEncounter)" :title="`Asesmen Awal — ${assessEncounter?.encounter_no || ''}`" @close="assessEncounter = null; assessGroupPopup = null">
-      <div v-if="assessEncounter" class="form-stack">
-        <AppGroupField
-          title="1. Antropometri & Tekanan Darah"
-          :has-data="Boolean(assessForm.height_cm || assessForm.weight_kg || assessForm.systolic_bp)"
-          :items="[
-            { label: 'TB / BB', value: `${assessForm.height_cm || '-'} cm / ${assessForm.weight_kg || '-'} kg` },
-            { label: 'Tekanan Darah', value: `${assessForm.systolic_bp || '-'}/${assessForm.diastolic_bp || '-'} mmHg` },
-          ]"
-          @open="assessGroupPopup = 'vitals'"
-        />
-        <AppGroupField
-          title="2. Pengamatan Klinis (Nadi, Suhu, SpO₂, Nyeri)"
-          :has-data="Boolean(assessForm.heart_rate || assessForm.temperature_c || assessForm.spo2)"
-          :items="[
-            { label: 'Nadi & Respirasi', value: `${assessForm.heart_rate || '-'} x/mnt · RR ${assessForm.respiratory_rate || '-'}` },
-            { label: 'Suhu & SpO₂', value: `${assessForm.temperature_c || '-'} °C · SpO₂ ${assessForm.spo2 || '-'}% · Nyeri ${assessForm.pain_scale}/10` },
-          ]"
-          @open="assessGroupPopup = 'biometry'"
-        />
-        <AppGroupField
-          title="3. Keluhan Utama, Alergi & Catatan"
-          :has-data="Boolean(assessForm.chief_complaint || assessForm.allergies)"
-          badge="Wajib"
-          :items="[
-            { label: 'Keluhan Utama', value: assessForm.chief_complaint },
-            { label: 'Riwayat Alergi', value: assessForm.allergies || 'Tidak ada' },
-            { label: 'Catatan Perawat', value: assessForm.nursing_notes || '-' },
-          ]"
-          @open="assessGroupPopup = 'complaint'"
-        />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-secondary" @click="assessEncounter = null; assessGroupPopup = null">Batal</button>
-        <button type="button" class="btn-primary" @click="saveAssessment">Simpan Asesmen Awal</button>
-      </template>
-    </AppModal>
-
-    <AppModal
-      :open="Boolean(assessGroupPopup)"
-      nested
-      show-back
-      :title="
-        assessGroupPopup === 'vitals'
-          ? 'Antropometri & Tekanan Darah'
-          : assessGroupPopup === 'biometry'
-            ? 'Pengamatan Klinis & Nyeri'
-            : 'Keluhan Utama & Alergi'
-      "
-      @back="assessGroupPopup = null"
-      @close="assessGroupPopup = null"
+    <AppFormModal
+      :open="Boolean(assessEncounter)"
+      :title="`Asesmen Awal — ${assessEncounter?.encounter_no || ''}`"
+      submit-label="Simpan Asesmen Awal"
+      @close="assessEncounter = null"
+      @submit="saveAssessment"
     >
-      <div v-if="assessGroupPopup === 'vitals'" class="form-stack">
-        <AppTextField v-model="assessForm.height_cm" type="number" step="0.1" label="Tinggi Badan (cm)" placeholder="Contoh: 168" />
-        <AppTextField v-model="assessForm.weight_kg" type="number" step="0.1" label="Berat Badan (kg)" placeholder="Contoh: 64" />
-        <AppTextField v-model="assessForm.systolic_bp" type="number" label="TD Sistol (mmHg)" placeholder="Contoh: 120" />
-        <AppTextField v-model="assessForm.diastolic_bp" type="number" label="TD Diastol (mmHg)" placeholder="Contoh: 80" />
-      </div>
-      <div v-else-if="assessGroupPopup === 'biometry'" class="form-stack">
-        <AppTextField v-model="assessForm.heart_rate" type="number" label="Nadi (x/mnt)" placeholder="Contoh: 80" />
-        <AppTextField v-model="assessForm.respiratory_rate" type="number" label="Respirasi (x/mnt)" placeholder="Contoh: 18" />
-        <AppTextField v-model="assessForm.temperature_c" type="number" step="0.1" label="Suhu Tubuh (°C)" placeholder="Contoh: 36.6" />
-        <AppTextField v-model="assessForm.spo2" type="number" label="SpO₂ (%)" placeholder="Contoh: 99" />
-        <AppTextField v-model="assessForm.pain_scale" type="number" min="0" max="10" label="Skala Nyeri (0-10)" />
-      </div>
-      <div v-else-if="assessGroupPopup === 'complaint'" class="form-stack">
-        <AppTextArea v-model="assessForm.chief_complaint" label="Keluhan Utama" placeholder="Deskripsikan keluhan utama pasien" :rows="2" required />
-        <AppTextField v-model="assessForm.allergies" label="Riwayat Alergi" placeholder="Tidak ada / Obat..." guide-text="Tampil sebagai peringatan merah di Farmasi" />
-        <AppTextArea v-model="assessForm.nursing_notes" label="Catatan Keperawatan" placeholder="Observasi tambahan perawat (opsional)" :rows="2" />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-primary" @click="assessGroupPopup = null">Simpan Bagian</button>
-      </template>
-    </AppModal>
+      <template v-if="assessEncounter">
+        <AppFormSection title="1. Antropometri & Tekanan Darah">
+          <AppTextField v-model="assessForm.height_cm" type="number" step="0.1" unit="cm" label="Tinggi Badan" placeholder="Contoh: 168" />
+          <AppTextField v-model="assessForm.weight_kg" type="number" step="0.1" unit="kg" label="Berat Badan" placeholder="Contoh: 64" />
+          <AppTextField v-model="assessForm.systolic_bp" type="number" unit="mmHg" label="TD Sistol" placeholder="Contoh: 120" />
+          <AppTextField v-model="assessForm.diastolic_bp" type="number" unit="mmHg" label="TD Diastol" placeholder="Contoh: 80" />
+        </AppFormSection>
 
-    <AppModal :open="Boolean(activeEncounter)" :title="`RME Dokter — ${activeEncounter?.encounter_no || ''}`" @close="activeEncounter = null; rmeGroupPopup = null">
+        <AppFormSection title="2. Pengamatan Klinis (Nadi, Suhu, SpO₂, Nyeri)">
+          <AppTextField v-model="assessForm.heart_rate" type="number" unit="x/mnt" label="Nadi" placeholder="Contoh: 80" />
+          <AppTextField v-model="assessForm.respiratory_rate" type="number" unit="x/mnt" label="Respirasi" placeholder="Contoh: 18" />
+          <AppTextField v-model="assessForm.temperature_c" type="number" step="0.1" unit="°C" label="Suhu Tubuh" placeholder="Contoh: 36.6" />
+          <AppTextField v-model="assessForm.spo2" type="number" unit="%" label="SpO₂" placeholder="Contoh: 99" />
+          <AppTextField v-model="assessForm.pain_scale" type="number" min="0" max="10" unit="/10" label="Skala Nyeri" />
+        </AppFormSection>
+
+        <AppFormSection title="3. Keluhan Utama, Alergi & Catatan">
+          <AppTextArea v-model="assessForm.chief_complaint" label="Keluhan Utama *" placeholder="Deskripsikan keluhan utama pasien" :rows="2" required />
+          <AppTextField v-model="assessForm.allergies" label="Riwayat Alergi" placeholder="Tidak ada / Obat..." guide-text="Tampil sebagai peringatan merah di Farmasi" />
+          <AppTextArea v-model="assessForm.nursing_notes" label="Catatan Keperawatan" placeholder="Observasi tambahan perawat (opsional)" :rows="2" />
+        </AppFormSection>
+      </template>
+    </AppFormModal>
+
+    <AppModal :open="Boolean(activeEncounter)" wide :title="`RME Dokter — ${activeEncounter?.encounter_no || ''}`" @close="activeEncounter = null">
       <div v-if="activeEncounter" class="form-stack">
         <div v-if="activeEncounter.initial_assessment" class="assessment-summary">
           <strong>Baseline Perawat:</strong>
@@ -578,129 +489,108 @@ onMounted(loadAll);
         </div>
         <p v-else class="sub">Asesmen awal belum diisi. {{ requireAssessment ? '(Kebijakan RS mewajibkan asesmen awal sebelum finalisasi SOAP)' : '' }}</p>
 
-        <AppGroupField
-          title="1. Catatan Medis SOAP (S / O / A / P)"
-          :has-data="Boolean(soapForm.subjective || soapForm.objective || soapForm.assessment || soapForm.plan)"
-          :badge="activeEncounter.soap_note?.is_finalized ? 'Final' : undefined"
-          :items="[
-            { label: 'Subjective (S)', value: soapForm.subjective },
-            { label: 'Objective (O)', value: soapForm.objective },
-            { label: 'Assessment (A)', value: soapForm.assessment },
-            { label: 'Plan (P)', value: soapForm.plan },
-          ]"
-          @open="rmeGroupPopup = 'soap'"
-        />
-
-        <AppGroupField
-          title="2. Order Tindakan & Penunjang (Lab / Radiologi)"
-          :has-data="Boolean(activeEncounter.services?.length)"
-          :badge="activeEncounter.services?.length ? `${activeEncounter.services.length} order` : undefined"
-          edit-label="+ Tambah Order"
-          :items="(activeEncounter.services || []).map((sv: any) => ({ label: sv.service?.name || 'Layanan', value: `×${sv.qty} (${sv.status})` }))"
-          @open="rmeGroupPopup = 'order'"
-        />
-
-        <AppGroupField
-          title="3. Resep Obat (Standar & Racikan)"
-          :has-data="Boolean(activeEncounter.prescriptions?.length)"
-          :badge="activeEncounter.prescriptions?.length ? `${activeEncounter.prescriptions.length} resep` : undefined"
-          edit-label="+ Buat Resep"
-          :items="(activeEncounter.prescriptions || []).map((rx: any) => ({ label: rx.prescription_no, value: `${rx.items?.length || 0} item (${rx.status})` }))"
-          @open="rmeGroupPopup = 'rx'"
-        />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-secondary" @click="activeEncounter = null; rmeGroupPopup = null">Tutup RME</button>
-      </template>
-    </AppModal>
-
-    <AppModal
-      :open="Boolean(rmeGroupPopup)"
-      nested
-      show-back
-      :title="
-        rmeGroupPopup === 'soap'
-          ? 'Catatan Medis SOAP'
-          : rmeGroupPopup === 'order'
-            ? 'Order Tindakan & Penunjang'
-            : 'Buat Resep Obat'
-      "
-      @back="rmeGroupPopup = null"
-      @close="rmeGroupPopup = null"
-    >
-      <div v-if="rmeGroupPopup === 'soap'" class="form-stack">
-        <AppTextArea v-model="soapForm.subjective" label="Subjective (S)" placeholder="Anamnesis & keluhan pasien" :rows="2" />
-        <AppTextArea v-model="soapForm.objective" label="Objective (O)" placeholder="Pemeriksaan fisik & tanda vital" :rows="2" />
-        <AppTextArea v-model="soapForm.assessment" label="Assessment (A)" placeholder="Diagnosis kerja / ICD-10" :rows="2" />
-        <AppTextArea v-model="soapForm.plan" label="Plan (P)" placeholder="Rencana terapi, tindakan & edukasi" :rows="2" />
-        <AppCheckbox v-model="soapForm.finalize" label="Finalisasi SOAP & perbarui rekam medis" />
-      </div>
-
-      <div v-else-if="rmeGroupPopup === 'order'" class="form-stack">
-        <AppSelect
-          v-model="serviceOrderForm.service_id"
-          label="Pilih Tindakan / Penunjang"
-          searchable
-          :options="services.map((sv) => ({ value: sv.id, label: `[${sv.category}] ${sv.name}`, subtitle: formatIdr(sv.total_price_idr) }))"
-        />
-        <AppTextField v-model.number="serviceOrderForm.qty" type="number" min="1" label="Jumlah Layanan" :clearable="false" />
-        <AppTextField v-model="serviceOrderForm.result_notes" label="Indikasi Klinis" placeholder="Catatan untuk unit pelaksana..." />
-      </div>
-
-      <div v-else-if="rmeGroupPopup === 'rx'" class="form-stack">
         <AppTabs
-          v-model="rxMode"
+          v-model="rmeTab"
           :items="[
-            { value: 'standard', label: 'Obat Standar' },
-            { value: 'compound', label: 'Obat Racikan' },
+            { value: 'soap', label: 'Catatan SOAP', count: activeEncounter.soap_note?.is_finalized ? 'Final' : undefined },
+            { value: 'order', label: 'Order Tindakan', count: activeEncounter.services?.length || 0 },
+            { value: 'rx', label: 'Resep Obat', count: activeEncounter.prescriptions?.length || 0 },
           ]"
-          aria-label="Mode Resep Obat"
+          aria-label="Bagian RME Dokter"
         />
 
-        <template v-if="rxMode === 'standard'">
+        <div v-if="rmeTab === 'soap'" class="form-stack">
+          <AppTextArea v-model="soapForm.subjective" label="Subjective (S)" placeholder="Anamnesis & keluhan pasien" :rows="2" />
+          <AppTextArea v-model="soapForm.objective" label="Objective (O)" placeholder="Pemeriksaan fisik & tanda vital" :rows="2" />
+          <AppTextArea v-model="soapForm.assessment" label="Assessment (A)" placeholder="Diagnosis kerja / ICD-10" :rows="2" />
+          <AppTextArea v-model="soapForm.plan" label="Plan (P)" placeholder="Rencana terapi, tindakan & edukasi" :rows="2" />
+          <AppCheckbox v-model="soapForm.finalize" label="Finalisasi SOAP & perbarui rekam medis" />
+        </div>
+
+        <div v-else-if="rmeTab === 'order'" class="form-stack">
           <AppSelect
-            v-model="rxItem.item_id"
-            label="Pilih Obat / Sediaan"
+            v-model="serviceOrderForm.service_id"
+            label="Pilih Tindakan / Penunjang"
             searchable
-            :options="medicineItems.map((m) => ({ value: m.id, label: m.name, subtitle: `${m.drug_class} · Stok: ${m.stock_qty} ${m.unit_label}` }))"
+            :options="services.map((sv) => ({ value: sv.id, label: `[${sv.category}] ${sv.name}`, subtitle: formatIdr(sv.total_price_idr) }))"
           />
-          <AppTextField v-model.number="rxItem.qty" type="number" min="1" label="Jumlah (Qty)" :clearable="false" />
-          <AppTextField v-model="rxItem.dosage_instruction" label="Aturan Pakai (Signa)" placeholder="3×1 sesudah makan" />
-        </template>
-
-        <template v-else>
-          <AppTextField v-model="compoundForm.compound_name" label="Nama Racikan" placeholder="Pulveres Batuk Anak" required />
-          <AppTextField v-model.number="compoundForm.qty" type="number" min="1" label="Jumlah Kemasan" />
-          <AppTextField v-model="compoundForm.compound_unit" label="Satuan Kemasan" placeholder="bungkus / kapsul" />
-          <AppTextField v-model="compoundForm.dosage_instruction" label="Signa Racikan" placeholder="3×1 bungkus" />
-          <div class="divider"></div>
-          <div v-for="(ing, idx) in compoundForm.ingredients" :key="idx" class="form-stack" style="padding:10px;border:1px solid var(--border-soft);border-radius:10px">
-            <AppSelect
-              v-model="ing.item_id"
-              :label="`Bahan Racikan #${idx + 1}`"
-              searchable
-              :options="medicineItems.map((m) => ({ value: m.id, label: m.name, subtitle: `Stok: ${m.stock_qty} ${m.unit_label}` }))"
-            />
-            <AppTextField v-model.number="ing.qty" type="number" min="1" label="Jumlah Bahan" :clearable="false" />
+          <AppTextField v-model.number="serviceOrderForm.qty" type="number" min="1" label="Jumlah Layanan" :clearable="false" />
+          <AppTextField v-model="serviceOrderForm.result_notes" label="Indikasi Klinis" placeholder="Catatan untuk unit pelaksana..." />
+          <div v-if="activeEncounter.services?.length" class="form-section">
+            <div class="form-section-head">
+              <span class="form-section-title">Order Tercatat ({{ activeEncounter.services.length }})</span>
+            </div>
+            <div v-for="sv in activeEncounter.services" :key="sv.id" class="sub" style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed var(--border-soft)">
+              <span>{{ sv.service?.name || 'Layanan' }}</span>
+              <span>×{{ sv.qty }} ({{ sv.status }})</span>
+            </div>
           </div>
-          <button type="button" class="btn-small" style="align-self:flex-start" @click="addCompoundIngredient">+ Tambah Bahan Racikan</button>
-        </template>
-      </div>
+        </div>
 
+        <div v-else-if="rmeTab === 'rx'" class="form-stack">
+          <AppTabs
+            v-model="rxMode"
+            :items="[
+              { value: 'standard', label: 'Obat Standar' },
+              { value: 'compound', label: 'Obat Racikan' },
+            ]"
+            aria-label="Mode Resep Obat"
+          />
+
+          <template v-if="rxMode === 'standard'">
+            <AppSelect
+              v-model="rxItem.item_id"
+              label="Pilih Obat / Sediaan"
+              searchable
+              :options="medicineItems.map((m) => ({ value: m.id, label: m.name, subtitle: `${m.drug_class} · Stok: ${m.stock_qty} ${m.unit_label}` }))"
+            />
+            <AppTextField v-model.number="rxItem.qty" type="number" min="1" label="Jumlah (Qty)" :clearable="false" />
+            <AppTextField v-model="rxItem.dosage_instruction" label="Aturan Pakai (Signa)" placeholder="3×1 sesudah makan" />
+          </template>
+
+          <template v-else>
+            <AppTextField v-model="compoundForm.compound_name" label="Nama Racikan *" placeholder="Pulveres Batuk Anak" required />
+            <AppTextField v-model="compoundForm.dosage_instruction" label="Signa Racikan" placeholder="3×1 bungkus" />
+            <AppTextField v-model.number="compoundForm.qty" type="number" min="1" label="Jumlah Kemasan" />
+            <AppTextField v-model="compoundForm.compound_unit" label="Satuan Kemasan" placeholder="bungkus / kapsul" />
+            <div class="divider"></div>
+            <div v-for="(ing, idx) in compoundForm.ingredients" :key="idx" class="form-stack" style="padding:10px;border:1px solid var(--border-soft);border-radius:var(--radius-md)">
+              <AppSelect
+                v-model="ing.item_id"
+                :label="`Bahan Racikan #${idx + 1}`"
+                searchable
+                :options="medicineItems.map((m) => ({ value: m.id, label: m.name, subtitle: `Stok: ${m.stock_qty} ${m.unit_label}` }))"
+              />
+              <AppTextField v-model.number="ing.qty" type="number" min="1" label="Jumlah Bahan" :clearable="false" />
+            </div>
+            <button type="button" class="btn-small" style="align-self:flex-start" @click="addCompoundIngredient">+ Tambah Bahan Racikan</button>
+          </template>
+
+          <div v-if="activeEncounter.prescriptions?.length" class="form-section">
+            <div class="form-section-head">
+              <span class="form-section-title">Resep Tercatat ({{ activeEncounter.prescriptions.length }})</span>
+            </div>
+            <div v-for="rx in activeEncounter.prescriptions" :key="rx.id" class="sub" style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed var(--border-soft)">
+              <code>{{ rx.prescription_no }}</code>
+              <span>{{ rx.items?.length || 0 }} item ({{ rx.status }})</span>
+            </div>
+          </div>
+        </div>
+      </div>
       <template #footer>
-        <button type="button" class="btn-secondary" @click="rmeGroupPopup = null">Batal</button>
+        <button type="button" class="btn-secondary" @click="activeEncounter = null">Tutup RME</button>
         <button
           type="button"
-          class="btn-primary"
+          class="btn-save"
           @click="
-            rmeGroupPopup === 'soap'
-              ? saveSoap().then(() => { rmeGroupPopup = null; })
-              : rmeGroupPopup === 'order'
-                ? orderService().then(() => { rmeGroupPopup = null; })
-                : addPrescription().then(() => { rmeGroupPopup = null; })
+            rmeTab === 'soap'
+              ? saveSoap()
+              : rmeTab === 'order'
+                ? orderService()
+                : addPrescription()
           "
         >
-          {{ rmeGroupPopup === 'soap' ? 'Simpan SOAP' : rmeGroupPopup === 'order' ? 'Kirim Order' : 'Kirim Resep' }}
+          {{ rmeTab === 'soap' ? 'Simpan SOAP' : rmeTab === 'order' ? 'Kirim Order' : 'Kirim Resep' }}
         </button>
       </template>
     </AppModal>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { Building2, Server } from 'lucide-vue-next';
-import { PageHeader } from '@/components/ui';
+import { AppInput, PageHeader } from '@/components/ui';
 import { apiFetch, formatDateTime, hasPermission } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
@@ -219,7 +219,7 @@ useHeaderCreateActions(() => {
             </td>
             <td>
               <div v-if="editingHardwareId === inst.id" class="inline-edit">
-                <input v-model="hardwareDraft" />
+                <AppInput v-model="hardwareDraft" size="sm" placeholder="Catatan hardware..." />
                 <button type="button" class="btn-small" @click="saveHardwareNotes(inst)">Simpan</button>
               </div>
               <span v-else>{{ inst.hardware_notes || '—' }}</span>

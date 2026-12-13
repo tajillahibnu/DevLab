@@ -114,7 +114,16 @@ onUnmounted(() => {
             <component :is="act.icon || Plus" :size="16" />
           </span>
           <span class="create-popover-text">
-            <strong>{{ act.label }}</strong>
+            <span class="create-popover-label-row">
+              <strong>{{ act.label }}</strong>
+              <span
+                v-if="act.badge"
+                class="create-popover-badge"
+                :class="`is-${act.badgeTone || 'neutral'}`"
+              >
+                {{ act.badge }}
+              </span>
+            </span>
             <small v-if="act.subtitle">{{ act.subtitle }}</small>
           </span>
           <ChevronRight :size="14" class="create-popover-arrow" aria-hidden="true" />

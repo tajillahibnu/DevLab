@@ -1,13 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { Activity, CheckCircle2, ClipboardList, FlaskConical, Plus, RefreshCw, Search } from 'lucide-vue-next';
-import { AppDataTable, AppModal, AppGroupField, AppSelect, AppTabs, AppTextArea, AppTextField } from '@/components/ui';
+import { Activity, CheckCircle2, ClipboardList, FlaskConical, RefreshCw } from 'lucide-vue-next';
+import { AppDataTable, AppFormModal, AppFormSection, AppModal, AppSelect, AppTableWidgetMenu, AppTabs, AppTextArea, AppTextField } from '@/components/ui';
 import { apiFetch, formatIdr, hasPermission } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
+import { useHeaderWidgets } from '@/lib/headerWidgets';
 
 const activeTab = ref<'orders' | 'catalog'>('orders');
-const searchQuery = useHeaderSearch('Cari layanan, tindakan, atau order penunjang...');
+const searchQuery = useHeaderSearch({
+  placeholder: () =>
+    activeTab.value === 'orders'
+      ? 'Cari pasien, no. RM, kunjungan, atau order layanan...'
+      : 'Cari kode, nama layanan, atau kategori tarif...',
+  scopeKey: () => activeTab.value,
+});
 
 const services = ref<any[]>([]);
 const orders = ref<any[]>([]);
@@ -33,7 +40,6 @@ useHeaderCreateActions(() =>
       ]
     : [],
 );
-const serviceGroupPopup = ref<'info' | 'tarif' | null>(null);
 const completingOrder = ref<any>(null);
 const resultNoteDraft = ref('Hasil dalam batas normal');
 
@@ -48,10 +54,54 @@ const form = reactive({
 });
 
 const pendingOrders = computed(() => orders.value.filter((o) => o.status !== 'completed').length);
+
+useHeaderWidgets(() => [
+  {
+    id: 'catalog',
+    label: 'KATALOG LAYANAN',
+    value: services.value.length,
+    meta: 'Tindakan, Konsul, Lab & Rad',
+    tone: 'peach',
+    icon: Activity,
+  },
+  {
+    id: 'pending-orders',
+    label: 'MENUNGGU HASIL',
+    value: pendingOrders.value,
+    meta: 'Order penunjang aktif',
+    tone: 'yellow',
+    icon: FlaskConical,
+  },
+  {
+    id: 'total-orders',
+    label: 'TOTAL ORDER',
+    value: orders.value.length,
+    meta: 'Terintegrasi ke Billing',
+    tone: 'mint',
+    icon: CheckCircle2,
+  },
+  {
+    id: 'supporting-channels',
+    label: 'SALURAN PENUNJANG',
+    value: channels.value.filter((c) => c.category === 'supporting').length,
+    meta: 'Antrean otomatis',
+    tone: 'blue',
+    icon: ClipboardList,
+  },
+]);
+const filteredOrders = computed(() => {
+  const q = activeTab.value === 'orders' ? searchQuery.value.trim().toLowerCase() : '';
+  if (!q) return orders.value;
+  return orders.value.filter((o) =>
+    `${o.encounter?.patient?.name || ''} ${o.encounter?.patient?.mrn || ''} ${o.encounter?.encounter_no || ''} ${o.service?.name || ''} ${o.supporting_queue?.queue_number || ''} ${o.status}`
+      .toLowerCase()
+      .includes(q),
+  );
+});
 const filteredServices = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
+  const q = activeTab.value === 'catalog' ? searchQuery.value.trim().toLowerCase() : '';
   if (!q) return services.value;
-  return services.value.filter((s) => `${s.code} ${s.name} ${s.category}`.toLowerCase().includes(q));
+  return services.value.filter((s) => `${s.code} ${s.name} ${s.category} ${s.unit?.name || ''}`.toLowerCase().includes(q));
 });
 
 async function loadAll() {
@@ -120,25 +170,6 @@ onMounted(loadAll);
 
 <template>
   <section class="stack">
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="peach"><Activity :size="20" /></span>
-        <div><small>KATALOG LAYANAN</small><strong>{{ services.length }}</strong><span class="meta">Tindakan, Konsul, Lab & Rad</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="yellow"><FlaskConical :size="20" /></span>
-        <div><small>MENUNGGU HASIL</small><strong>{{ pendingOrders }}</strong><span class="meta">Order penunjang aktif</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="mint"><CheckCircle2 :size="20" /></span>
-        <div><small>TOTAL ORDER</small><strong>{{ orders.length }}</strong><span class="meta">Terintegrasi ke Billing</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="blue"><ClipboardList :size="20" /></span>
-        <div><small>SALURAN PENUNJANG</small><strong>{{ channels.filter((c) => c.category === 'supporting').length }}</strong><span class="meta">Antrean otomatis</span></div>
-      </div>
-    </div>
-
     <p v-if="error" class="alert-err">{{ error }}</p>
     <p v-if="notice" class="alert-ok">{{ notice }}</p>
 
@@ -146,36 +177,32 @@ onMounted(loadAll);
       <AppTabs
         v-model="activeTab"
         :items="[
-          { value: 'orders', label: 'Worklist Penunjang & Tindakan', count: orders.length },
-          { value: 'catalog', label: 'Master Tarif Layanan', count: services.length },
+          { value: 'orders', label: 'Worklist Penunjang & Tindakan', count: filteredOrders.length },
+          { value: 'catalog', label: 'Master Tarif Layanan', count: filteredServices.length },
         ]"
         aria-label="Tab Master Layanan"
       />
-      <div class="row-actions">
-        <div class="search-wrap"><Search :size="15" color="#7A94A6" /><input v-model.trim="searchQuery" placeholder="Cari layanan..." /></div>
-        <button type="button" class="btn-secondary" @click="loadAll"><RefreshCw :size="14" /> Refresh</button>
-        <button v-if="hasPermission('hris.manage')" type="button" class="btn-primary" @click="showServiceModal = true"><Plus :size="14" /> Tambah Layanan</button>
-      </div>
     </div>
 
     <AppDataTable
       v-if="activeTab === 'orders'"
       title="Worklist Order Penunjang"
-      :badge="`${orders.length} Order`"
-      :is-empty="orders.length === 0"
-      empty-text="Belum ada order layanan penunjang."
-      :shown-count="orders.length"
+      :badge="`${filteredOrders.length} Order`"
+      :is-empty="filteredOrders.length === 0"
+      empty-text="Belum ada order layanan penunjang yang cocok."
+      :shown-count="filteredOrders.length"
       :total-count="orders.length"
       item-label="order"
     >
       <template #head-actions>
         <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+        <AppTableWidgetMenu />
       </template>
       <template #head>
         <tr><th>Pasien &amp; Kunjungan</th><th>Layanan</th><th>Antrean</th><th>Status &amp; Hasil</th><th>Aksi</th></tr>
       </template>
       <template #body>
-        <tr v-for="o in orders" :key="o.id">
+        <tr v-for="o in filteredOrders" :key="o.id">
           <td><strong>{{ o.encounter?.patient?.name }}</strong><div class="sub mono-num">{{ o.encounter?.patient?.mrn }} · {{ o.encounter?.encounter_no }}</div></td>
           <td>{{ o.service?.name }} (×{{ o.qty }})<div class="sub mono-num">{{ formatIdr(o.line_total_idr) }}</div></td>
           <td><span v-if="o.supporting_queue" class="pill-badge" data-tone="blue">{{ o.supporting_queue.queue_number }}</span><span v-else>-</span></td>
@@ -201,6 +228,7 @@ onMounted(loadAll);
     >
       <template #head-actions>
         <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+        <AppTableWidgetMenu />
       </template>
       <template #head>
         <tr><th>Kode &amp; Nama</th><th>Kategori</th><th>Unit</th><th>Jasa Sarana</th><th>Jasa Medis</th><th>Tarif Total</th></tr>
@@ -217,45 +245,16 @@ onMounted(loadAll);
       </template>
     </AppDataTable>
 
-    <AppModal :open="showServiceModal" title="Tambah Master Layanan" @close="showServiceModal = false; serviceGroupPopup = null">
-      <div class="form-stack">
-        <AppGroupField
-          title="1. Identitas & Kategori Layanan"
-          :has-data="Boolean(form.code || form.name)"
-          badge="Wajib"
-          :items="[
-            { label: 'Kode & Nama', value: [form.code, form.name].filter(Boolean).join(' — ') || '-' },
-            { label: 'Kategori', value: form.category },
-          ]"
-          @open="serviceGroupPopup = 'info'"
-        />
-        <AppGroupField
-          title="2. Unit Pelaksana, Antrean & Tarif"
-          :has-data="Boolean(form.facility_fee_idr || form.doctor_fee_idr || form.unit_id)"
-          :items="[
-            { label: 'Unit & Antrean', value: [units.find((u) => u.id === form.unit_id)?.name || 'Semua Unit', channels.find((c) => c.id === form.queue_channel_id)?.name || 'Tanpa Antrean'].join(' · ') },
-            { label: 'Komponen Tarif', value: `Sarana: ${formatIdr(form.facility_fee_idr)} · Medis: ${formatIdr(form.doctor_fee_idr)}` },
-          ]"
-          @open="serviceGroupPopup = 'tarif'"
-        />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-secondary" @click="showServiceModal = false; serviceGroupPopup = null">Batal</button>
-        <button type="button" class="btn-primary" @click="createService">Simpan Layanan</button>
-      </template>
-    </AppModal>
-
-    <AppModal
-      :open="Boolean(serviceGroupPopup)"
-      nested
-      show-back
-      :title="serviceGroupPopup === 'info' ? 'Identitas & Kategori Layanan' : 'Unit, Antrean & Tarif'"
-      @back="serviceGroupPopup = null"
-      @close="serviceGroupPopup = null"
+    <AppFormModal
+      :open="showServiceModal"
+      title="Tambah Master Layanan"
+      submit-label="Simpan Layanan"
+      @close="showServiceModal = false"
+      @submit="createService"
     >
-      <div v-if="serviceGroupPopup === 'info'" class="form-stack">
-        <AppTextField v-model.trim="form.code" label="Kode Layanan" placeholder="TND-001" required />
-        <AppTextField v-model.trim="form.name" label="Nama Layanan" placeholder="Nama tindakan / pemeriksaan" required />
+      <AppFormSection title="1. Identitas & Kategori Layanan">
+        <AppTextField v-model.trim="form.code" label="Kode Layanan *" placeholder="TND-001" required />
+        <AppTextField v-model.trim="form.name" label="Nama Layanan *" placeholder="Nama tindakan / pemeriksaan" required />
         <AppSelect
           v-model="form.category"
           label="Kategori Layanan"
@@ -267,8 +266,9 @@ onMounted(loadAll);
             { value: 'nursing', label: 'Keperawatan' },
           ]"
         />
-      </div>
-      <div v-else-if="serviceGroupPopup === 'tarif'" class="form-stack">
+      </AppFormSection>
+
+      <AppFormSection title="2. Unit Pelaksana, Antrean & Tarif">
         <AppSelect
           v-model="form.unit_id"
           label="Unit Pelaksana"
@@ -285,11 +285,8 @@ onMounted(loadAll);
         />
         <AppTextField v-model.number="form.facility_fee_idr" type="number" min="0" label="Jasa Sarana (IDR)" required />
         <AppTextField v-model.number="form.doctor_fee_idr" type="number" min="0" label="Jasa Medis (IDR)" required />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-primary" @click="serviceGroupPopup = null">Simpan Bagian</button>
-      </template>
-    </AppModal>
+      </AppFormSection>
+    </AppFormModal>
 
     <AppModal :open="Boolean(completingOrder)" title="Input Hasil Pemeriksaan Penunjang" @close="completingOrder = null">
       <form id="svc-complete-form" class="form-stack" @submit.prevent="submitComplete">

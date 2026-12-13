@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
-import { AppFormModal, AppCheckbox, AppSelect, AppTextField } from '@/components/ui';
+import { AppFormModal, AppFormSection, AppCheckbox, AppSelect, AppTextField } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 
 const props = defineProps<{
@@ -128,24 +128,29 @@ async function submit() {
     @close="emit('close')"
     @submit="submit"
   >
-    <AppTextField v-model.trim="form.label" label="Nama Menu / Kategori *" required />
-    <AppSelect v-model="form.menu_type" label="Tipe Node" :options="menuTypeOptions" />
-    <AppTextField v-model.trim="form.subtitle" label="Subjudul (Opsional)" />
-    <AppTextField v-model.trim="form.to" label="Route Path *" required />
-    <AppSelect v-model="form.component_key" label="Target Modul Fitur" :options="componentOptions" />
-    <AppSelect v-model="form.parent_id" label="Parent Kategori / Folder" :options="parentOptions" clearable />
-    <AppTextField v-model.number="form.order_num" type="number" label="Urutan Tampil *" required />
-    <AppSelect v-model="form.icon" label="Ikon Sidebar" :options="iconOptions" />
-    <AppSelect v-model="form.tone" label="Warna Pastel Ikon" :options="toneOptions" />
-    <AppCheckbox v-model="form.is_active" label="Menu Aktif" />
-    <div class="checkbox-grid">
-      <strong style="font-size:12px;color:var(--ink-secondary)">Role yang Diizinkan:</strong>
-      <div class="checkbox-grid-items">
-        <label v-for="r in roles" :key="r.id" class="check-chip">
-          <input type="checkbox" :checked="form.role_ids.includes(r.id)" @change="toggleRoleId(r.id)" />
-          <span>{{ r.name }}</span>
-        </label>
+    <AppFormSection title="1. Identitas & Routing Menu">
+      <AppTextField v-model.trim="form.label" label="Nama Menu / Kategori *" placeholder="Contoh: Monitoring Klien" required />
+      <AppSelect v-model="form.menu_type" label="Tipe Node" :options="menuTypeOptions" />
+      <AppTextField v-model.trim="form.subtitle" label="Subjudul (Opsional)" placeholder="Keterangan singkat" />
+      <AppTextField v-model.trim="form.to" label="Route Path *" placeholder="/clients" required />
+      <AppSelect v-model="form.component_key" label="Target Modul Fitur" :options="componentOptions" />
+      <AppSelect v-model="form.parent_id" label="Parent Kategori / Folder" :options="parentOptions" clearable />
+      <AppTextField v-model.number="form.order_num" type="number" label="Urutan Tampil *" required />
+    </AppFormSection>
+
+    <AppFormSection title="2. Tampilan & Hak Akses Role">
+      <AppSelect v-model="form.icon" label="Ikon Sidebar" :options="iconOptions" />
+      <AppSelect v-model="form.tone" label="Warna Pastel Ikon" :options="toneOptions" />
+      <AppCheckbox v-model="form.is_active" label="Menu Aktif" />
+      <div class="checkbox-grid">
+        <strong style="font-size:12px;color:var(--ink-secondary)">Role yang Diizinkan:</strong>
+        <div class="checkbox-grid-items">
+          <label v-for="r in roles" :key="r.id" class="check-chip">
+            <input type="checkbox" :checked="form.role_ids.includes(r.id)" @change="toggleRoleId(r.id)" />
+            <span>{{ r.name }}</span>
+          </label>
+        </div>
       </div>
-    </div>
+    </AppFormSection>
   </AppFormModal>
 </template>

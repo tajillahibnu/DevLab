@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
-import { AppFormModal, AppCheckbox, AppTextField } from '@/components/ui';
+import { AppFormModal, AppFormSection, AppCheckbox, AppTextField } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 
 const props = defineProps<{
@@ -90,29 +90,33 @@ async function submit() {
     @close="emit('close')"
     @submit="submit"
   >
-    <AppTextField v-model.trim="form.name" label="Nama Role *" required />
-    <AppTextField v-if="!editingId" v-model.trim="form.slug" label="Slug Role (Opsional)" />
-    <AppTextField v-model.trim="form.description" label="Deskripsi" />
-    <AppCheckbox v-model="form.is_active" label="Role Aktif" />
+    <AppFormSection title="1. Identitas Peran">
+      <AppTextField v-model.trim="form.name" label="Nama Role *" placeholder="Contoh: Operator" required />
+      <AppTextField v-if="!editingId" v-model.trim="form.slug" label="Slug Role (Opsional)" placeholder="mis: operator" />
+      <AppTextField v-model.trim="form.description" label="Deskripsi" placeholder="Ringkasan tanggung jawab role" />
+      <AppCheckbox v-model="form.is_active" label="Role Aktif" />
+    </AppFormSection>
 
-    <div class="checkbox-grid">
-      <strong style="font-size:12px;color:var(--ink-secondary)">Menu yang Diizinkan:</strong>
-      <div class="checkbox-grid-items">
-        <label v-for="m in menus" :key="m.id" class="check-chip">
-          <input type="checkbox" :checked="form.menu_ids.includes(m.id)" @change="toggleId(form.menu_ids, m.id)" />
-          <span>{{ m.label }}</span>
-        </label>
+    <AppFormSection title="2. Menu & Permission Action">
+      <div class="checkbox-grid">
+        <strong style="font-size:12px;color:var(--ink-secondary)">Menu yang Diizinkan:</strong>
+        <div class="checkbox-grid-items">
+          <label v-for="m in menus" :key="m.id" class="check-chip">
+            <input type="checkbox" :checked="form.menu_ids.includes(m.id)" @change="toggleId(form.menu_ids, m.id)" />
+            <span>{{ m.label }}</span>
+          </label>
+        </div>
       </div>
-    </div>
 
-    <div class="checkbox-grid">
-      <strong style="font-size:12px;color:var(--ink-secondary)">Permission Action:</strong>
-      <div class="checkbox-grid-items">
-        <label v-for="p in permissions" :key="p.id" class="check-chip" :title="p.description">
-          <input type="checkbox" :checked="form.permission_ids.includes(p.id)" @change="toggleId(form.permission_ids, p.id)" />
-          <span class="mono">{{ p.slug }}</span>
-        </label>
+      <div class="checkbox-grid">
+        <strong style="font-size:12px;color:var(--ink-secondary)">Permission Action:</strong>
+        <div class="checkbox-grid-items">
+          <label v-for="p in permissions" :key="p.id" class="check-chip" :title="p.description">
+            <input type="checkbox" :checked="form.permission_ids.includes(p.id)" @change="toggleId(form.permission_ids, p.id)" />
+            <span class="mono">{{ p.slug }}</span>
+          </label>
+        </div>
       </div>
-    </div>
+    </AppFormSection>
   </AppFormModal>
 </template>

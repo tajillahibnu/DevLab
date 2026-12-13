@@ -78,6 +78,8 @@ Route::prefix('api')->group(function () {
         // Pasien & Rawat Jalan (Encounter + Asesmen Awal + SOAP)
         Route::get('/patients', [ClinicalController::class, 'patients'])->middleware('permission:rajal.view');
         Route::post('/patients', [ClinicalController::class, 'storePatient'])->middleware('permission:patients.manage');
+        Route::patch('/patients/{patient}', [ClinicalController::class, 'updatePatient'])->middleware('permission:patients.manage');
+        Route::delete('/patients/{patient}', [ClinicalController::class, 'destroyPatient'])->middleware('permission:patients.manage');
         Route::get('/encounters', [ClinicalController::class, 'encounters'])->middleware('permission:rajal.view');
         Route::post('/encounters', [ClinicalController::class, 'storeEncounter'])->middleware('permission:patients.manage');
         Route::post('/encounters/{encounter}/assessment', [ClinicalController::class, 'saveInitialAssessment'])->middleware('permission:rajal.soap');

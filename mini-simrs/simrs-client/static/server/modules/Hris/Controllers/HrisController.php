@@ -416,7 +416,18 @@ class HrisController extends Controller
                 ];
             });
 
-        return response()->json(['practicing_doctors' => $schedules]);
+        $payload = ['practicing_doctors' => $schedules];
+
+        if ($request->boolean('all_days')) {
+            $payload['all_schedules'] = DoctorSchedule::with(['staff', 'unit', 'room', 'shift'])
+                ->where('is_active', true)
+                ->whereHas('staff', fn ($q) => $q->where('is_active', true))
+                ->orderBy('day_of_week')
+                ->orderBy('start_time')
+                ->get();
+        }
+
+        return response()->json($payload);
     }
 
     public function checkIn(Request $request): JsonResponse

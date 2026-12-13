@@ -12,6 +12,8 @@ const props = withDefaults(
     showBack?: boolean;
     hideHeader?: boolean;
     flushBody?: boolean;
+    closeOnBackdrop?: boolean;
+    closeOnEscape?: boolean;
   }>(),
   {
     subtitle: '',
@@ -20,6 +22,8 @@ const props = withDefaults(
     showBack: false,
     hideHeader: false,
     flushBody: false,
+    closeOnBackdrop: false,
+    closeOnEscape: false,
   },
 );
 
@@ -32,7 +36,7 @@ const titleId = useId();
 const modalId = useId();
 
 function onKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape') return;
+  if (!props.closeOnEscape || event.key !== 'Escape') return;
   const topModal = openModalStack[openModalStack.length - 1];
   if (topModal === modalId) {
     event.stopPropagation();
@@ -84,7 +88,12 @@ function syncBodyLock() {
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="modal-backdrop" :class="{ 'is-nested': nested }" @click.self="emit('close')">
+    <div
+      v-if="open"
+      class="modal-backdrop"
+      :class="{ 'is-nested': nested }"
+      @click.self="closeOnBackdrop && emit('close')"
+    >
       <div
         class="modal-card"
         :class="{ 'print-modal-wide': wide }"

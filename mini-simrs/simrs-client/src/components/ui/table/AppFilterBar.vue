@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Filter, RefreshCw, RotateCcw } from 'lucide-vue-next';
+import AppTableWidgetMenu from './AppTableWidgetMenu.vue';
 
 withDefaults(
   defineProps<{
@@ -60,6 +61,7 @@ const emit = defineEmits<{
         <RefreshCw :size="13" :class="{ 'spin-icon': loading }" />
         <span>{{ reloadLabel }}</span>
       </button>
+      <AppTableWidgetMenu />
     </div>
   </div>
 </template>

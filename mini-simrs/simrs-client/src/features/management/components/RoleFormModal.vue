@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import { ChevronRight } from 'lucide-vue-next';
-import { AppFormModal, AppCheckbox, AppGroupField, AppTextField } from '@/components/ui';
+import { AppFormModal, AppFormSection, AppCheckbox, AppTextField } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 
 const props = defineProps<{
@@ -18,7 +18,6 @@ const emit = defineEmits<{
 
 const submitting = ref(false);
 const error = ref('');
-const groupPopup = ref<'identity' | 'access' | null>(null);
 
 const form = reactive({
   name: '',
@@ -65,11 +64,9 @@ watch(
   () => [props.open, props.role] as const,
   ([isOpen, role]) => {
     if (!isOpen) {
-      groupPopup.value = null;
       return;
     }
     error.value = '';
-    groupPopup.value = null;
     if (role) {
       form.name = role.name;
       form.slug = role.slug;
@@ -138,154 +135,119 @@ async function submit() {
 <template>
   <AppFormModal
     :open="open"
+    wide
     :title="editingId ? `Konfigurasi Hak Akses: ${form.name}` : 'Buat Role Akses Baru'"
-    subtitle="Klik masing-masing bagian untuk mengisi identitas peran atau mengatur akses menu & permission."
     :submit-label="editingId ? 'Simpan Perubahan Otoritas' : 'Simpan & Aktifkan Role'"
     :loading="submitting"
     :error="error"
-    @close="groupPopup = null; emit('close')"
+    @close="emit('close')"
     @submit="submit"
   >
-    <AppGroupField
-      title="1. Identitas Peran"
-      badge="Wajib"
-      :has-data="Boolean(form.name)"
-      :items="[
-        { label: 'Nama Role', value: form.name || '-' },
-        { label: 'Slug', value: form.slug || '(otomatis)' },
-        { label: 'Deskripsi', value: form.description || '-' },
-        { label: 'Status', value: form.is_active ? 'Aktif' : 'Nonaktif' },
-      ]"
-      @open="groupPopup = 'identity'"
-    />
-
-    <AppGroupField
-      title="2. Struktur Navigasi & Permission Aksi"
-      :badge="`${form.menu_ids.length} menu · ${form.permission_ids.length} izin`"
-      :has-data="form.menu_ids.length > 0 || form.permission_ids.length > 0"
-      :items="[
-        { label: 'Menu Diizinkan', value: `${form.menu_ids.length} dari ${menus.length} menu` },
-        { label: 'Permission Aksi', value: `${form.permission_ids.length} dari ${permissions.length} izin` },
-      ]"
-      @open="groupPopup = 'access'"
-    />
-  </AppFormModal>
-
-  <AppFormModal
-    :open="Boolean(groupPopup)"
-    nested
-    show-back
-    :wide="groupPopup === 'access'"
-    :title="groupPopup === 'identity' ? '1. Identitas Peran' : '2. Struktur Navigasi & Permission Aksi'"
-    submit-label="Simpan Bagian"
-    cancel-label="Kembali"
-    @back="groupPopup = null"
-    @close="groupPopup = null"
-    @submit="groupPopup = null"
-  >
-    <div v-if="groupPopup === 'identity'" class="form-stack">
+    <AppFormSection title="1. Identitas Peran">
       <AppTextField v-model.trim="form.name" label="Nama Role *" placeholder="Contoh: Kepala Poli" required />
       <AppTextField v-if="!editingId" v-model.trim="form.slug" label="Slug Role (Opsional)" placeholder="mis: kepala_poli" />
       <AppTextField v-model.trim="form.description" label="Deskripsi" placeholder="Ringkasan tanggung jawab role" />
       <AppCheckbox v-model="form.is_active" label="Role Aktif" />
-    </div>
+    </AppFormSection>
 
-    <div v-else-if="groupPopup === 'access'" class="checkbox-grid">
-      <div class="checkbox-grid-head">
-        <span class="checkbox-grid-title">Ceklis Menu &amp; Permission per Modul</span>
-        <div class="checkbox-grid-meta">
-          <span class="checkbox-grid-count">{{ form.menu_ids.length }}/{{ menus.length }} menu</span>
-          <button type="button" class="checkbox-grid-toggle" @click="toggleAllMenusAndPerms">
-            {{
-              form.menu_ids.length === menus.length && form.permission_ids.length === permissions.length
-                ? 'Kosongkan Semua'
-                : 'Pilih Semua'
-            }}
-          </button>
-        </div>
-      </div>
-
-      <div class="role-access-tree">
-        <div v-for="root in menuHierarchy" :key="root.id" class="role-access-group">
-          <label class="role-access-head">
-            <input
-              type="checkbox"
-              :checked="form.menu_ids.includes(root.id)"
-              @change="toggleId(form.menu_ids, root.id)"
-            />
-            <strong>{{ root.label }}</strong>
-            <code>{{ root.to }}</code>
-          </label>
-
-          <div v-if="(permissionsByMenuId.get(root.id) || []).length > 0" class="role-access-perms">
-            <label
-              v-for="perm in permissionsByMenuId.get(root.id) || []"
-              :key="perm.id"
-              class="role-perm-pill"
-              :title="perm.description"
-            >
-              <input
-                type="checkbox"
-                :checked="form.permission_ids.includes(perm.id)"
-                @change="toggleId(form.permission_ids, perm.id)"
-              />
-              <span class="mono">{{ perm.slug }}</span>
-            </label>
+    <AppFormSection title="2. Struktur Navigasi & Permission per Modul">
+      <div class="checkbox-grid">
+        <div class="checkbox-grid-head">
+          <span class="checkbox-grid-title">Ceklis Menu &amp; Permission per Modul</span>
+          <div class="checkbox-grid-meta">
+            <span class="checkbox-grid-count">{{ form.menu_ids.length }}/{{ menus.length }} menu</span>
+            <button type="button" class="checkbox-grid-toggle" @click="toggleAllMenusAndPerms">
+              {{
+                form.menu_ids.length === menus.length && form.permission_ids.length === permissions.length
+                  ? 'Kosongkan Semua'
+                  : 'Pilih Semua'
+              }}
+            </button>
           </div>
+        </div>
 
-          <div v-if="root.children.length > 0" class="role-access-children">
-            <div v-for="child in root.children" :key="child.id" class="role-access-child">
-              <label class="role-access-child-head">
+        <div class="role-access-tree">
+            <div v-for="root in menuHierarchy" :key="root.id" class="role-access-group">
+              <label class="role-access-head">
                 <input
                   type="checkbox"
-                  :checked="form.menu_ids.includes(child.id)"
-                  @change="toggleId(form.menu_ids, child.id)"
+                  :checked="form.menu_ids.includes(root.id)"
+                  @change="toggleId(form.menu_ids, root.id)"
                 />
-                <ChevronRight :size="13" style="color:var(--ink-muted)" />
-                <span>{{ child.label }}</span>
-                <code>{{ child.to }}</code>
+                <strong>{{ root.label }}</strong>
+                <code>{{ root.to }}</code>
               </label>
 
-              <div v-if="(permissionsByMenuId.get(child.id) || []).length > 0" class="role-access-perms">
+              <div v-if="(permissionsByMenuId.get(root.id) || []).length > 0" class="role-access-perms">
                 <label
-                  v-for="sPerm in permissionsByMenuId.get(child.id) || []"
-                  :key="sPerm.id"
+                  v-for="perm in permissionsByMenuId.get(root.id) || []"
+                  :key="perm.id"
                   class="role-perm-pill"
-                  :title="sPerm.description"
+                  :title="perm.description"
                 >
                   <input
                     type="checkbox"
-                    :checked="form.permission_ids.includes(sPerm.id)"
-                    @change="toggleId(form.permission_ids, sPerm.id)"
+                    :checked="form.permission_ids.includes(perm.id)"
+                    @change="toggleId(form.permission_ids, perm.id)"
                   />
-                  <span class="mono">{{ sPerm.slug }}</span>
+                  <span class="mono">{{ perm.slug }}</span>
+                </label>
+              </div>
+
+              <div v-if="root.children.length > 0" class="role-access-children">
+                <div v-for="child in root.children" :key="child.id" class="role-access-child">
+                  <label class="role-access-child-head">
+                    <input
+                      type="checkbox"
+                      :checked="form.menu_ids.includes(child.id)"
+                      @change="toggleId(form.menu_ids, child.id)"
+                    />
+                    <ChevronRight :size="13" style="color:var(--ink-muted)" />
+                    <span>{{ child.label }}</span>
+                    <code>{{ child.to }}</code>
+                  </label>
+
+                  <div v-if="(permissionsByMenuId.get(child.id) || []).length > 0" class="role-access-perms">
+                    <label
+                      v-for="sPerm in permissionsByMenuId.get(child.id) || []"
+                      :key="sPerm.id"
+                      class="role-perm-pill"
+                      :title="sPerm.description"
+                    >
+                      <input
+                        type="checkbox"
+                        :checked="form.permission_ids.includes(sPerm.id)"
+                        @change="toggleId(form.permission_ids, sPerm.id)"
+                      />
+                      <span class="mono">{{ sPerm.slug }}</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="orphanPermissions.length > 0" class="role-access-group">
+              <div class="role-access-head">
+                <strong>Permission Umum Sistem</strong>
+              </div>
+              <div class="role-access-perms">
+                <label
+                  v-for="perm in orphanPermissions"
+                  :key="perm.id"
+                  class="role-perm-pill"
+                  :title="perm.description"
+                >
+                  <input
+                    type="checkbox"
+                    :checked="form.permission_ids.includes(perm.id)"
+                    @change="toggleId(form.permission_ids, perm.id)"
+                  />
+                  <span class="mono">{{ perm.slug }}</span>
                 </label>
               </div>
             </div>
-          </div>
-        </div>
-
-        <div v-if="orphanPermissions.length > 0" class="role-access-group">
-          <div class="role-access-head">
-            <strong>Permission Umum Sistem</strong>
-          </div>
-          <div class="role-access-perms">
-            <label
-              v-for="perm in orphanPermissions"
-              :key="perm.id"
-              class="role-perm-pill"
-              :title="perm.description"
-            >
-              <input
-                type="checkbox"
-                :checked="form.permission_ids.includes(perm.id)"
-                @change="toggleId(form.permission_ids, perm.id)"
-              />
-              <span class="mono">{{ perm.slug }}</span>
-            </label>
-          </div>
         </div>
       </div>
-    </div>
+    </AppFormSection>
   </AppFormModal>
 </template>

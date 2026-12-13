@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue';
-import { AppFormModal, AppSelect, AppTextField } from '@/components/ui';
+import { AppFormModal, AppFormSection, AppSelect, AppTextField } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 
 const props = defineProps<{
@@ -69,19 +69,24 @@ async function submit() {
     @close="emit('close')"
     @submit="submit"
   >
-    <AppTextField v-model.trim="form.code" label="Kode Paket *" placeholder="MONTHLY-90D" required />
-    <AppTextField v-model.trim="form.name" label="Nama Paket *" placeholder="Kontrak 90 Hari" required />
-    <AppSelect
-      v-model="form.billing_mode"
-      label="Model Tagihan"
-      :options="[
-        { value: 'monthly', label: 'Kontrak Masa Berlaku', subtitle: 'Online & Offline LAN' },
-        { value: 'balance', label: 'Saldo per Kunjungan', subtitle: 'Khusus Online Internet' },
-      ]"
-    />
-    <AppTextField v-if="form.billing_mode === 'monthly'" v-model.number="form.duration_days" type="number" min="1" label="Durasi (Hari) *" required />
-    <AppTextField v-else v-model.number="form.quota_amount" type="number" min="1" label="Kuota Kunjungan *" required />
-    <AppTextField v-model.number="form.price_idr" type="number" min="0" label="Harga Paket (IDR) *" required />
-    <AppTextField v-model.trim="form.description" label="Deskripsi" placeholder="Keterangan paket" />
+    <AppFormSection title="1. Identitas Paket">
+      <AppTextField v-model.trim="form.code" label="Kode Paket *" placeholder="MONTHLY-90D" required />
+      <AppTextField v-model.trim="form.name" label="Nama Paket *" placeholder="Kontrak 90 Hari" required />
+      <AppSelect
+        v-model="form.billing_mode"
+        label="Model Tagihan"
+        :options="[
+          { value: 'monthly', label: 'Kontrak Masa Berlaku', subtitle: 'Online & Offline LAN' },
+          { value: 'balance', label: 'Saldo per Kunjungan', subtitle: 'Khusus Online Internet' },
+        ]"
+      />
+    </AppFormSection>
+
+    <AppFormSection title="2. Kuota, Harga & Keterangan">
+      <AppTextField v-if="form.billing_mode === 'monthly'" v-model.number="form.duration_days" type="number" min="1" label="Durasi (Hari) *" required />
+      <AppTextField v-else v-model.number="form.quota_amount" type="number" min="1" label="Kuota Kunjungan *" required />
+      <AppTextField v-model.number="form.price_idr" type="number" min="0" label="Harga Paket (IDR) *" required />
+      <AppTextField v-model.trim="form.description" label="Deskripsi" placeholder="Keterangan paket" />
+    </AppFormSection>
   </AppFormModal>
 </template>

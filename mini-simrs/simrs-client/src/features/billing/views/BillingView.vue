@@ -1,13 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { CreditCard, Plus, Printer, RefreshCw, Search, ShieldCheck, Wallet } from 'lucide-vue-next';
-import { AppDataTable, AppModal, AppGroupField, AppSelect, AppTabs, AppTextField } from '@/components/ui';
+import { CreditCard, Printer, RefreshCw, ShieldCheck, Wallet } from 'lucide-vue-next';
+import { AppDataTable, AppFormModal, AppFormSection, AppModal, AppSelect, AppTableWidgetMenu, AppTabs, AppTextField } from '@/components/ui';
 import { apiFetch, executePrint, formatIdr } from '@/lib/api';
 import { useHeaderCreateActions } from '@/lib/headerActions';
 import { useHeaderSearch } from '@/lib/headerSearch';
+import { useHeaderWidgets } from '@/lib/headerWidgets';
 
 const activeTab = ref<'invoices' | 'insurers'>('invoices');
-const searchQuery = useHeaderSearch('Cari invoice, pasien, atau penjamin...');
+const searchQuery = useHeaderSearch({
+  placeholder: () =>
+    activeTab.value === 'invoices'
+      ? 'Cari no. invoice, pasien, atau penjamin...'
+      : 'Cari kode penjamin, nama asuransi, atau skema...',
+  scopeKey: () => activeTab.value,
+});
 
 const encounters = ref<any[]>([]);
 const invoices = ref<any[]>([]);
@@ -39,8 +46,8 @@ useHeaderCreateActions(() => [
     },
   },
 ]);
-const billingGroupPopup = ref<'encounter' | 'insurance' | 'fee' | null>(null);
 const payingInvoice = ref<any>(null);
+const enableFeeAdjust = ref(false);
 const payForm = reactive({ amount: 0, payment_method: 'cash', reference_no: '' });
 
 const insurerForm = reactive({
@@ -64,10 +71,53 @@ const genForm = reactive({
 const totalReceivable = computed(() =>
   invoices.value.filter((i) => i.insurance_claim_status === 'pending_claim').reduce((acc, i) => acc + (i.insurer_covered_idr || 0), 0),
 );
+
+useHeaderWidgets(() => [
+  {
+    id: 'total-invoices',
+    label: 'TOTAL INVOICE',
+    value: invoices.value.length,
+    meta: 'Umum, Cashless & Reimburse',
+    tone: 'peach',
+    icon: CreditCard,
+  },
+  {
+    id: 'receivable',
+    label: 'PIUTANG ASURANSI',
+    value: formatIdr(totalReceivable.value),
+    meta: 'Potong langsung pending klaim',
+    tone: 'yellow',
+    icon: Wallet,
+    mono: true,
+  },
+  {
+    id: 'insurers',
+    label: 'MASTER PENJAMIN',
+    value: insurers.value.length,
+    meta: 'Asuransi & Perusahaan mitra',
+    tone: 'blue',
+    icon: ShieldCheck,
+  },
+  {
+    id: 'partial-policy',
+    label: 'KEBIJAKAN CICILAN',
+    value: allowPartial.value ? 'Aktif' : 'Penuh',
+    meta: 'Diatur dinamis per RS',
+    tone: 'mint',
+    icon: CreditCard,
+  },
+]);
 const filteredInvoices = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
+  const q = activeTab.value === 'invoices' ? searchQuery.value.trim().toLowerCase() : '';
   if (!q) return invoices.value;
   return invoices.value.filter((i) => `${i.invoice_no} ${i.patient?.name || ''} ${i.insurer?.name || ''}`.toLowerCase().includes(q));
+});
+const filteredInsurers = computed(() => {
+  const q = activeTab.value === 'insurers' ? searchQuery.value.trim().toLowerCase() : '';
+  if (!q) return insurers.value;
+  return insurers.value.filter((ins) =>
+    `${ins.code} ${ins.name} ${ins.insurer_type || ''} ${ins.default_claim_type || ''}`.toLowerCase().includes(q),
+  );
 });
 
 async function loadAll() {
@@ -184,25 +234,6 @@ onMounted(loadAll);
 
 <template>
   <section class="stack">
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="peach"><CreditCard :size="20" /></span>
-        <div><small>TOTAL INVOICE</small><strong>{{ invoices.length }}</strong><span class="meta">Umum, Cashless & Reimburse</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="yellow"><Wallet :size="20" /></span>
-        <div><small>PIUTANG ASURANSI</small><strong class="mono-num">{{ formatIdr(totalReceivable) }}</strong><span class="meta">Potong langsung pending klaim</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="blue"><ShieldCheck :size="20" /></span>
-        <div><small>MASTER PENJAMIN</small><strong>{{ insurers.length }}</strong><span class="meta">Asuransi & Perusahaan mitra</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="mint"><CreditCard :size="20" /></span>
-        <div><small>KEBIJAKAN CICILAN</small><strong>{{ allowPartial ? 'Aktif' : 'Penuh' }}</strong><span class="meta">Diatur dinamis per RS</span></div>
-      </div>
-    </div>
-
     <p v-if="error" class="alert-err">{{ error }}</p>
     <p v-if="notice" class="alert-ok">{{ notice }}</p>
 
@@ -211,16 +242,10 @@ onMounted(loadAll);
         v-model="activeTab"
         :items="[
           { value: 'invoices', label: 'Tagihan & Kasir', count: filteredInvoices.length },
-          { value: 'insurers', label: 'Master Asuransi / Penjamin', count: insurers.length },
+          { value: 'insurers', label: 'Master Asuransi / Penjamin', count: filteredInsurers.length },
         ]"
         aria-label="Tab Billing & Asuransi"
       />
-      <div class="row-actions">
-        <div class="search-wrap"><Search :size="15" color="#7A94A6" /><input v-model.trim="searchQuery" placeholder="Cari invoice, pasien, penjamin..." /></div>
-        <button type="button" class="btn-secondary" @click="loadAll"><RefreshCw :size="14" /> Refresh</button>
-        <button type="button" class="btn-secondary" @click="showInsurerModal = true"><Plus :size="14" /> Penjamin</button>
-        <button type="button" class="btn-primary" @click="showGenModal = true"><Plus :size="14" /> Buat Tagihan</button>
-      </div>
     </div>
 
     <AppDataTable
@@ -235,6 +260,7 @@ onMounted(loadAll);
     >
       <template #head-actions>
         <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+        <AppTableWidgetMenu />
       </template>
       <template #head>
         <tr><th>Invoice</th><th>Pasien &amp; Skema</th><th>Total</th><th>Porsi Asuransi vs Pasien</th><th>Status</th><th>Aksi</th></tr>
@@ -264,21 +290,22 @@ onMounted(loadAll);
     <AppDataTable
       v-else
       title="Master Penjamin & Asuransi"
-      :badge="`${insurers.length} Penjamin`"
-      :is-empty="insurers.length === 0"
-      empty-text="Belum ada master penjamin / asuransi."
-      :shown-count="insurers.length"
+      :badge="`${filteredInsurers.length} Penjamin`"
+      :is-empty="filteredInsurers.length === 0"
+      empty-text="Belum ada master penjamin / asuransi yang cocok."
+      :shown-count="filteredInsurers.length"
       :total-count="insurers.length"
       item-label="penjamin"
     >
       <template #head-actions>
         <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+        <AppTableWidgetMenu />
       </template>
       <template #head>
         <tr><th>Kode &amp; Nama</th><th>Tipe</th><th>Skema Default</th><th>Tanggungan</th></tr>
       </template>
       <template #body>
-        <tr v-for="ins in insurers" :key="ins.id">
+        <tr v-for="ins in filteredInsurers" :key="ins.id">
           <td><code>{{ ins.code }}</code> · <strong>{{ ins.name }}</strong></td>
           <td>{{ ins.insurer_type }}</td>
           <td><span class="pill-badge" :data-tone="ins.default_claim_type === 'direct_deduct' ? 'blue' : 'lavender'">{{ ins.default_claim_type }}</span></td>
@@ -287,65 +314,23 @@ onMounted(loadAll);
       </template>
     </AppDataTable>
 
-    <AppModal :open="showGenModal" title="Generate Tagihan Kunjungan" @close="showGenModal = false; billingGroupPopup = null">
-      <div class="form-stack">
-        <AppGroupField
-          title="1. Kunjungan Pasien"
-          :has-data="Boolean(genForm.encounter_id)"
-          badge="Wajib"
-          :items="[
-            { label: 'No. Kunjungan & Pasien', value: (() => { const e = encounters.find((x) => x.id === genForm.encounter_id); return e ? `${e.encounter_no} — ${e.patient?.name}` : '-'; })() },
-          ]"
-          @open="billingGroupPopup = 'encounter'"
-        />
-        <AppGroupField
-          title="2. Penjamin / Asuransi & Skema Klaim"
-          :has-data="Boolean(genForm.insurer_id)"
-          :items="[
-            { label: 'Penjamin', value: insurers.find((i) => i.id === genForm.insurer_id)?.name || 'Umum / Pribadi' },
-            { label: 'Skema & No. Polis', value: `${genForm.insurance_claim_type} · ${genForm.insurance_policy_no || '-'}` },
-          ]"
-          @open="billingGroupPopup = 'insurance'"
-        />
-        <AppGroupField
-          title="3. Jasa Konsultasi & Diskon (Opsional)"
-          :has-data="Boolean(genForm.consultation_fee_idr || genForm.discount_idr)"
-          :items="[
-            { label: 'Jasa Konsultasi Tambahan', value: formatIdr(genForm.consultation_fee_idr) },
-            { label: 'Diskon', value: formatIdr(genForm.discount_idr) },
-          ]"
-          @open="billingGroupPopup = 'fee'"
-        />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-secondary" @click="showGenModal = false; billingGroupPopup = null">Batal</button>
-        <button type="button" class="btn-primary" @click="generateInvoice">Hitung &amp; Buat Tagihan</button>
-      </template>
-    </AppModal>
-
-    <AppModal
-      :open="Boolean(billingGroupPopup)"
-      nested
-      show-back
-      :title="
-        billingGroupPopup === 'encounter'
-          ? 'Pilih Kunjungan Pasien'
-          : billingGroupPopup === 'insurance'
-            ? 'Penjamin & Skema Klaim Asuransi'
-            : 'Jasa Konsultasi & Diskon'
-      "
-      @back="billingGroupPopup = null"
-      @close="billingGroupPopup = null"
+    <AppFormModal
+      :open="showGenModal"
+      title="Generate Tagihan Kunjungan"
+      submit-label="Hitung &amp; Buat Tagihan"
+      @close="showGenModal = false"
+      @submit="generateInvoice"
     >
-      <div v-if="billingGroupPopup === 'encounter'" class="form-stack">
+      <AppFormSection title="1. Kunjungan Pasien">
         <AppSelect
           v-model="genForm.encounter_id"
-          label="Kunjungan Pasien"
+          label="Kunjungan Pasien *"
           searchable
           :options="encounters.map((e) => ({ value: e.id, label: `${e.encounter_no} — ${e.patient?.name}` }))"
         />
-      </div>
-      <div v-else-if="billingGroupPopup === 'insurance'" class="form-stack">
+      </AppFormSection>
+
+      <AppFormSection title="2. Penjamin / Asuransi & Skema Klaim">
         <AppSelect
           v-model="genForm.insurer_id"
           label="Penjamin / Asuransi"
@@ -365,15 +350,18 @@ onMounted(loadAll);
           ]"
         />
         <AppTextField v-if="genForm.insurer_id" v-model.trim="genForm.insurance_policy_no" label="Nomor Polis" placeholder="No. kartu / polis asuransi" />
-      </div>
-      <div v-else-if="billingGroupPopup === 'fee'" class="form-stack">
+      </AppFormSection>
+
+      <AppFormSection
+        v-model:enabled="enableFeeAdjust"
+        mode="switch"
+        title="3. Jasa Konsultasi & Diskon (Opsional)"
+        subtitle="Tambahkan jasa konsultasi ekstra atau potongan diskon tagihan"
+      >
         <AppTextField v-model.number="genForm.consultation_fee_idr" type="number" min="0" label="Jasa Konsultasi Tambahan (IDR)" />
         <AppTextField v-model.number="genForm.discount_idr" type="number" min="0" label="Diskon (IDR)" />
-      </div>
-      <template #footer>
-        <button type="button" class="btn-primary" @click="billingGroupPopup = null">Simpan Bagian</button>
-      </template>
-    </AppModal>
+      </AppFormSection>
+    </AppFormModal>
 
     <AppModal :open="showInsurerModal" title="Tambah Master Penjamin / Asuransi" @close="showInsurerModal = false">
       <form id="bill-insurer-form" class="form-stack" @submit.prevent="createInsurer">

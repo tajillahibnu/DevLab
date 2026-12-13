@@ -88,10 +88,17 @@ async function deleteMenu(menu: any) {
   }
 }
 
-const searchQuery = useHeaderSearch('Cari menu, role, atau operator...');
+const searchQuery = useHeaderSearch({
+  placeholder: () => {
+    if (activeTab.value === 'menus') return 'Cari nama menu, route, atau modul...';
+    if (activeTab.value === 'roles') return 'Cari nama role atau slug...';
+    return 'Cari nama operator, username, email, atau role...';
+  },
+  scopeKey: () => activeTab.value,
+});
 
 const filteredMenus = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
+  const q = activeTab.value === 'menus' ? searchQuery.value.trim().toLowerCase() : '';
   if (!q) return menus.value;
   return menus.value.filter((m) =>
     [m.label, m.subtitle, m.to, m.component_key, m.menu_type]
@@ -101,7 +108,7 @@ const filteredMenus = computed(() => {
 });
 
 const filteredRoles = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
+  const q = activeTab.value === 'roles' ? searchQuery.value.trim().toLowerCase() : '';
   if (!q) return roles.value;
   return roles.value.filter((r) =>
     [r.name, r.slug]
@@ -111,7 +118,7 @@ const filteredRoles = computed(() => {
 });
 
 const filteredUsers = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
+  const q = activeTab.value === 'users' ? searchQuery.value.trim().toLowerCase() : '';
   if (!q) return users.value;
   return users.value.filter((u) =>
     [u.name, u.username, u.email, u.role]

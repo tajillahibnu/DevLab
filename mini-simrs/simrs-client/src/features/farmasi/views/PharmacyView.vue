@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { CheckCircle2, ClipboardCheck, Pill, Printer, RefreshCw, Search } from 'lucide-vue-next';
-import { AppCheckbox, AppDataTable, AppModal, AppTextField } from '@/components/ui';
+import { CheckCircle2, ClipboardCheck, Pill, Printer, RefreshCw } from 'lucide-vue-next';
+import { AppCheckbox, AppDataTable, AppModal, AppTableWidgetMenu, AppTextField } from '@/components/ui';
 import { apiFetch, executePrint, formatIdr, hasPermission } from '@/lib/api';
 import { useHeaderSearch } from '@/lib/headerSearch';
+import { useHeaderWidgets } from '@/lib/headerWidgets';
 
 const searchQuery = useHeaderSearch('Cari resep, pasien, atau nomor RM...');
 const prescriptions = ref<any[]>([]);
@@ -24,6 +25,55 @@ const verifyForm = reactive({
 
 const draftCount = computed(() => prescriptions.value.filter((r) => r.status === 'draft').length);
 const verifiedCount = computed(() => prescriptions.value.filter((r) => Boolean(r.verified_at)).length);
+
+useHeaderWidgets(() =>
+  policy.value
+    ? [
+        {
+          id: 'draft-rx',
+          label: 'Antrean Resep',
+          value: draftCount.value,
+          meta: `Dari ${prescriptions.value.length} resep`,
+          tone: 'mint',
+          icon: Pill,
+        },
+        {
+          id: 'batch-strategy',
+          label: 'Strategi Batch',
+          value: String(policy.value.stock_allocation_strategy || '').toUpperCase(),
+          meta: 'Anti-kedaluwarsa aktif',
+          tone: 'blue',
+          icon: ClipboardCheck,
+        },
+        {
+          id: 'verified-rx',
+          label: 'Telaah 7 Benar',
+          value: verifiedCount.value,
+          meta: policy.value.require_pharmacy_verification ? 'Wajib sebelum serah' : 'Opsional',
+          tone: 'lavender',
+          icon: CheckCircle2,
+          progressPercent:
+            prescriptions.value.length > 0
+              ? Math.round((verifiedCount.value / prescriptions.value.length) * 100)
+              : 0,
+          progressLabel: `${verifiedCount.value} / ${prescriptions.value.length} (${
+            prescriptions.value.length > 0
+              ? Math.round((verifiedCount.value / prescriptions.value.length) * 100)
+              : 0
+          }%)`,
+        },
+        {
+          id: 'embalase',
+          label: 'Tarif Embalase',
+          value: formatIdr(policy.value.default_embalase_fee_idr),
+          meta: 'Dinamis per RS',
+          tone: 'peach',
+          icon: Pill,
+          mono: true,
+        },
+      ]
+    : [],
+);
 const filteredRx = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
   if (!q) return prescriptions.value;
@@ -83,35 +133,8 @@ onMounted(loadAll);
 
 <template>
   <section class="stack">
-    <div class="kpi-grid" v-if="policy">
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="mint"><Pill :size="20" /></span>
-        <div><small>ANTREAN RESEP</small><strong>{{ draftCount }}</strong><span class="meta">Dari {{ prescriptions.length }} resep</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="blue"><ClipboardCheck :size="20" /></span>
-        <div><small>STRATEGI BATCH</small><strong>{{ policy.stock_allocation_strategy.toUpperCase() }}</strong><span class="meta">Anti-kedaluwarsa aktif</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="lavender"><CheckCircle2 :size="20" /></span>
-        <div><small>TELAAH 7 BENAR</small><strong>{{ verifiedCount }}</strong><span class="meta">{{ policy.require_pharmacy_verification ? 'Wajib sebelum serah' : 'Opsional' }}</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="peach"><Pill :size="20" /></span>
-        <div><small>TARIF EMBALASE</small><strong class="mono-num">{{ formatIdr(policy.default_embalase_fee_idr) }}</strong><span class="meta">Dinamis per RS</span></div>
-      </div>
-    </div>
-
     <p v-if="error" class="alert-err">{{ error }}</p>
     <p v-if="notice" class="alert-ok">{{ notice }}</p>
-
-    <div class="toolbar-row">
-      <div></div>
-      <div class="row-actions">
-        <div class="search-wrap"><Search :size="15" color="#7A94A6" /><input v-model.trim="searchQuery" placeholder="Cari no resep, pasien, RM..." /></div>
-        <button type="button" class="btn-secondary" @click="loadAll"><RefreshCw :size="14" /> Refresh</button>
-      </div>
-    </div>
 
     <AppDataTable
       title="Daftar Resep Farmasi"
@@ -124,6 +147,7 @@ onMounted(loadAll);
     >
       <template #head-actions>
         <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+        <AppTableWidgetMenu />
       </template>
       <template #head>
         <tr><th>No. Resep</th><th>Pasien &amp; Alergi</th><th>Daftar Obat &amp; Racikan</th><th>Telaah &amp; Status</th><th>Aksi</th></tr>

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 import { KeyRound, RefreshCw, ShieldCheck, Upload } from 'lucide-vue-next';
-import { AppDataTable, AppSelect, AppTextArea, AppTextField } from '@/components/ui';
+import { AppDataTable, AppSelect, AppTableWidgetMenu, AppTextArea, AppTextField } from '@/components/ui';
 import { apiFetch, refreshPrintStatus } from '@/lib/api';
+import { useHeaderWidgets } from '@/lib/headerWidgets';
 
 const statusData = ref<any>(null);
 const requestCode = ref('');
@@ -22,6 +23,51 @@ const configForm = reactive({
 
 const offlinePayload = ref('');
 const onlineClaimToken = ref('');
+
+useHeaderWidgets(() =>
+  statusData.value
+    ? [
+        {
+          id: 'uid',
+          label: 'UID INSTALASI',
+          value: statusData.value.setting.installation_uid,
+          meta: 'Identitas server lokal',
+          tone: 'blue',
+          icon: KeyRound,
+          mono: true,
+        },
+        {
+          id: 'connectivity',
+          label: 'MODE KONEKTIVITAS',
+          value: String(statusData.value.setting.connectivity_mode || '').toUpperCase(),
+          meta: 'Offline LAN vs Online',
+          tone: 'lavender',
+          icon: ShieldCheck,
+        },
+        {
+          id: 'license-status',
+          label: 'STATUS LISENSI',
+          value: String(statusData.value.setting.license_status || '').toUpperCase(),
+          meta: 'Print Gate otomatis',
+          tone: statusData.value.setting.license_status === 'active' ? 'mint' : 'pink',
+          icon: ShieldCheck,
+        },
+        {
+          id: 'quota',
+          label: 'KUOTA / BERLAKU',
+          value:
+            statusData.value.setting.active_plan_type === 'balance'
+              ? `${statusData.value.setting.local_balance} kunjungan`
+              : statusData.value.setting.expires_at
+                ? new Date(statusData.value.setting.expires_at).toLocaleDateString('id-ID')
+                : 'Belum aktif',
+          meta: `Outbox pending: ${statusData.value.outbox_pending}`,
+          tone: 'peach',
+          icon: RefreshCw,
+        },
+      ]
+    : [],
+);
 
 async function loadAll() {
   error.value = '';
@@ -116,29 +162,6 @@ onMounted(loadAll);
 
 <template>
   <section class="stack">
-    <div class="kpi-grid" v-if="statusData">
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="blue"><KeyRound :size="20" /></span>
-        <div><small>UID INSTALASI</small><strong class="mono-num" style="font-size:15px">{{ statusData.setting.installation_uid }}</strong><span class="meta">Identitas server lokal</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="lavender"><ShieldCheck :size="20" /></span>
-        <div><small>MODE KONEKTIVITAS</small><strong>{{ statusData.setting.connectivity_mode.toUpperCase() }}</strong><span class="meta">Offline LAN vs Online</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" :data-tone="statusData.setting.license_status === 'active' ? 'mint' : 'pink'"><ShieldCheck :size="20" /></span>
-        <div><small>STATUS LISENSI</small><strong>{{ statusData.setting.license_status.toUpperCase() }}</strong><span class="meta">Print Gate otomatis</span></div>
-      </div>
-      <div class="kpi-card">
-        <span class="icon-squircle" data-tone="peach"><RefreshCw :size="20" /></span>
-        <div>
-          <small>KUOTA / BERLAKU</small>
-          <strong>{{ statusData.setting.active_plan_type === 'balance' ? `${statusData.setting.local_balance} kunjungan` : (statusData.setting.expires_at ? new Date(statusData.setting.expires_at).toLocaleDateString('id-ID') : 'Belum aktif') }}</strong>
-          <span class="meta">Outbox pending: {{ statusData.outbox_pending }}</span>
-        </div>
-      </div>
-    </div>
-
     <p v-if="error" class="alert-err">{{ error }}</p>
     <p v-if="notice" class="alert-ok">{{ notice }}</p>
 
@@ -192,6 +215,10 @@ onMounted(loadAll);
         :total-count="ledgers.length"
         item-label="mutasi"
       >
+        <template #head-actions>
+          <button type="button" class="tbl-reload-btn" @click="loadAll"><RefreshCw :size="13" /> <span>Muat Ulang</span></button>
+          <AppTableWidgetMenu />
+        </template>
         <template #head>
           <tr><th>Event</th><th>Delta</th><th>Saldo</th><th>Catatan</th></tr>
         </template>

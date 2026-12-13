@@ -1,14 +1,22 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useSlots } from 'vue';
 import { Eye, EyeOff, X } from 'lucide-vue-next';
+import AppDateField, { type DatePresetOption } from './AppDateField.vue';
+import AppDateTimeField from './AppDateTimeField.vue';
+import AppNumberField, { type NumberQuickOption } from './AppNumberField.vue';
+import AppTimeField from './AppTimeField.vue';
 
 export interface AppTextFieldProps {
   id?: string;
   type?: string;
-  variant?: 'boxed' | 'line' | 'outlined' | 'underline';
+  variant?: 'boxed' | 'inset' | 'line' | 'outlined' | 'underline';
   size?: 'sm' | 'md';
   label?: string;
   placeholder?: string;
+  unit?: string;
+  quickValues?: NumberQuickOption[];
+  stepMinutes?: number;
+  datePresets?: DatePresetOption[];
   disabled?: boolean;
   readonly?: boolean;
   required?: boolean;
@@ -30,7 +38,7 @@ const model = defineModel<string | number | null | undefined>({ default: '' });
 const props = withDefaults(defineProps<AppTextFieldProps>(), {
   id: () => useId(),
   type: 'text',
-  variant: 'boxed',
+  variant: 'inset',
   size: 'md',
   clearable: true,
   autocomplete: 'off',
@@ -68,7 +76,7 @@ const hasValue = computed(() => {
 const isFloated = computed(() => isFocused.value || hasValue.value || isTemporalOrNative.value);
 
 const computedPlaceholder = computed(() => {
-  if (props.variant === 'underline' || props.variant === 'outlined') {
+  if (props.variant === 'underline') {
     return isFocused.value || !props.label || isTemporalOrNative.value ? props.placeholder ?? '' : '';
   }
   return props.placeholder ?? '';
@@ -82,6 +90,15 @@ const containerClasses = computed(() => {
       isFocused.value ? 'his-box--focused' : '',
       isError.value ? 'his-box--error' : '',
       props.disabled ? 'his-box--disabled' : '',
+    ];
+  }
+  if (props.variant === 'inset') {
+    return [
+      'his-inset',
+      props.size === 'sm' ? 'his-inset--sm' : '',
+      isFocused.value ? 'his-inset--focused' : '',
+      isError.value ? 'his-inset--error' : '',
+      props.disabled ? 'his-inset--disabled' : '',
     ];
   }
   if (props.variant === 'outlined') {
@@ -140,10 +157,94 @@ defineExpose({
 </script>
 
 <template>
+  <AppTimeField
+    v-if="type === 'time'"
+    :id="id"
+    :model-value="model == null ? '' : String(model)"
+    :variant="variant"
+    :size="size"
+    :label="label"
+    :step-minutes="stepMinutes"
+    :disabled="disabled"
+    :readonly="readonly"
+    :required="required"
+    :guide-text="guideText"
+    :error-text="errorText"
+    @update:model-value="model = $event"
+    @focus="emit('focus', $event)"
+    @blur="emit('blur', $event)"
+  />
+
+  <AppDateField
+    v-else-if="type === 'date'"
+    :id="id"
+    :model-value="model == null ? '' : String(model)"
+    :variant="variant"
+    :size="size"
+    :label="label"
+    :clearable="clearable"
+    :presets="datePresets"
+    :disabled="disabled"
+    :readonly="readonly"
+    :required="required"
+    :guide-text="guideText"
+    :error-text="errorText"
+    @update:model-value="model = $event"
+    @clear="emit('clear')"
+    @focus="emit('focus', $event)"
+    @blur="emit('blur', $event)"
+  />
+
+  <AppDateTimeField
+    v-else-if="type === 'datetime-local'"
+    :id="id"
+    :model-value="model == null ? '' : String(model)"
+    :variant="variant"
+    :size="size"
+    :label="label"
+    :step-minutes="stepMinutes"
+    :clearable="clearable"
+    :presets="datePresets"
+    :disabled="disabled"
+    :readonly="readonly"
+    :required="required"
+    :guide-text="guideText"
+    :error-text="errorText"
+    @update:model-value="model = $event"
+    @clear="emit('clear')"
+    @focus="emit('focus', $event)"
+    @blur="emit('blur', $event)"
+  />
+
+  <AppNumberField
+    v-else-if="type === 'number'"
+    :id="id"
+    v-model="model"
+    :variant="variant"
+    :size="size"
+    :label="label"
+    :placeholder="placeholder"
+    :unit="unit"
+    :quick-values="quickValues"
+    :min="min"
+    :max="max"
+    :step="step"
+    :disabled="disabled"
+    :readonly="readonly"
+    :required="required"
+    :guide-text="guideText"
+    :error-text="errorText"
+    @focus="emit('focus', $event)"
+    @blur="emit('blur', $event)"
+    @enter="emit('enter', $event)"
+  />
+
   <div
+    v-else
     class="his-field"
     :class="[
       variant === 'underline' ? 'his-field--underline' : '',
+      variant === 'outlined' ? 'his-field--outlined' : '',
       isFocused ? 'his-field--focused' : '',
       isError ? 'his-field--error' : '',
     ]"
@@ -177,12 +278,10 @@ defineExpose({
       <label
         v-if="variant === 'outlined' && label"
         :for="id"
-        class="his-outlined-label"
+        class="his-outlined-label floated"
         :class="{
-          floated: isFloated,
           focused: isFocused,
           error: isError,
-          'with-prepend': Boolean(slots['prepend-inner']),
         }"
       >
         {{ label }}
@@ -193,6 +292,17 @@ defineExpose({
       </span>
 
       <div class="his-box-body">
+        <label
+          v-if="variant === 'inset' && label"
+          :for="id"
+          class="his-inset-label"
+          :class="{
+            focused: isFocused,
+            error: isError,
+          }"
+        >
+          {{ label }}
+        </label>
         <input
           :id="id"
           ref="inputRef"

@@ -6,6 +6,7 @@ import type { RouteComponent } from 'vue-router';
  */
 export const componentRegistry: Record<string, () => Promise<RouteComponent>> = {
   antrian: () => import('@/features/antrian/views/QueueView.vue'),
+  pasien: () => import('@/features/pasien/views/PatientsView.vue'),
   'rawat-jalan': () => import('@/features/rawat-jalan/views/RajalView.vue'),
   layanan: () => import('@/features/layanan/views/ServicesView.vue'),
   farmasi: () => import('@/features/farmasi/views/PharmacyView.vue'),

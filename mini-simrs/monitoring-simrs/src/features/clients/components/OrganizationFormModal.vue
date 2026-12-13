@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue';
-import { AppFormModal, AppSelect, AppTextField } from '@/components/ui';
+import { AppFormModal, AppFormSection, AppSelect, AppTextField } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 
 const props = defineProps<{
@@ -63,17 +63,22 @@ async function submit() {
     @close="emit('close')"
     @submit="submit"
   >
-    <AppTextField v-model.trim="form.name" label="Nama Faskes *" placeholder="RSUD / Klinik Pratama" required />
-    <AppSelect
-      v-model="form.facility_type"
-      label="Tipe Faskes"
-      :options="[
-        { value: 'klinik', label: 'Klinik' },
-        { value: 'rs', label: 'Rumah Sakit' },
-      ]"
-    />
-    <AppTextField v-model.trim="form.email" type="email" label="Email" placeholder="it@faskes.id" />
-    <AppTextField v-model.trim="form.phone" type="tel" label="Telepon" placeholder="021-..." />
-    <AppTextField v-model.trim="form.address" label="Alamat Lengkap" placeholder="Jalan, Kota, Provinsi" />
+    <AppFormSection title="1. Identitas Klinik / Rumah Sakit">
+      <AppTextField v-model.trim="form.name" label="Nama Faskes *" placeholder="RSUD / Klinik Pratama" required />
+      <AppSelect
+        v-model="form.facility_type"
+        label="Tipe Faskes"
+        :options="[
+          { value: 'klinik', label: 'Klinik' },
+          { value: 'rs', label: 'Rumah Sakit' },
+        ]"
+      />
+    </AppFormSection>
+
+    <AppFormSection title="2. Kontak & Alamat">
+      <AppTextField v-model.trim="form.email" type="email" label="Email" placeholder="it@faskes.id" />
+      <AppTextField v-model.trim="form.phone" type="tel" label="Telepon" placeholder="021-..." />
+      <AppTextField v-model.trim="form.address" label="Alamat Lengkap" placeholder="Jalan, Kota, Provinsi" />
+    </AppFormSection>
   </AppFormModal>
 </template>

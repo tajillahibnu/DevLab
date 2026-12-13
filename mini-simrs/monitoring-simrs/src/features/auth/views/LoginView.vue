@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowRight, Lock, Mail, ShieldCheck } from 'lucide-vue-next';
-import { AppButton, AppTextField } from '@/components/ui';
+import { AppButton, AppInput } from '@/components/ui';
 import { apiFetch, authState, type AuthUser, type DynamicMenuItem } from '@/lib/api';
 import { findFirstAllowedMenuPath, syncDynamicRoutes } from '@/router';
 
@@ -87,8 +87,9 @@ async function submitLogin() {
         <h3>Masuk Monitoring SIMRS</h3>
         <p class="lead">Gunakan akun operator atau admin organisasi sesuai peran Anda.</p>
 
-        <AppTextField
+        <AppInput
           v-model.trim="identity"
+          variant="boxed"
           type="text"
           label="Email atau Username"
           placeholder="nama@organisasi.id atau username"
@@ -96,10 +97,11 @@ async function submitLogin() {
           required
         >
           <template #prepend-inner><Mail :size="15" /></template>
-        </AppTextField>
+        </AppInput>
 
-        <AppTextField
+        <AppInput
           v-model="password"
+          variant="boxed"
           type="password"
           label="Kata Sandi"
           placeholder="Masukkan kata sandi"
@@ -109,7 +111,7 @@ async function submitLogin() {
           required
         >
           <template #prepend-inner><Lock :size="15" /></template>
-        </AppTextField>
+        </AppInput>
 
         <p v-if="error" class="alert-err" role="alert">{{ error }}</p>
         <AppButton type="submit" variant="primary" block :loading="loading">

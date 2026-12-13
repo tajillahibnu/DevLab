@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue';
-import { AppFormModal, AppGroupField, AppSelect, AppTextField } from '@/components/ui';
+import { AppFormModal, AppFormSection, AppSelect, AppTextField } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 
 const props = defineProps<{
@@ -73,15 +73,7 @@ async function submit() {
     @close="emit('close')"
     @submit="submit"
   >
-    <AppGroupField
-      title="1. Klinik / RS & Nama Server"
-      badge="Wajib"
-      initial-mode="edit"
-      :items="[
-        { label: 'Klinik / RS', value: organizations.find((o) => o.id === form.organization_id)?.name || '-' },
-        { label: 'Nama Server / Unit', value: form.name || '-' },
-      ]"
-    >
+    <AppFormSection title="1. Klinik / RS & Nama Server">
       <AppSelect
         v-model="form.organization_id"
         label="Klinik / RS"
@@ -89,16 +81,9 @@ async function submit() {
         :options="organizations.map((org) => ({ value: org.id, label: `${org.name} (${org.code})` }))"
       />
       <AppTextField v-model.trim="form.name" label="Nama Server / Unit *" placeholder="Server Utama LAN" required />
-    </AppGroupField>
+    </AppFormSection>
 
-    <AppGroupField
-      title="2. Konektivitas & Spesifikasi Hardware"
-      initial-mode="view"
-      :items="[
-        { label: 'Mode Konektivitas', value: form.connectivity_mode === 'offline' ? 'Offline LAN' : 'Online Internet' },
-        { label: 'Catatan Hardware', value: form.hardware_notes || '-' },
-      ]"
-    >
+    <AppFormSection title="2. Konektivitas & Spesifikasi Hardware">
       <AppSelect
         v-model="form.connectivity_mode"
         label="Mode Konektivitas"
@@ -108,6 +93,6 @@ async function submit() {
         ]"
       />
       <AppTextField v-model.trim="form.hardware_notes" label="Catatan Hardware" placeholder="Spec server, kiosk, printer" />
-    </AppGroupField>
+    </AppFormSection>
   </AppFormModal>
 </template>

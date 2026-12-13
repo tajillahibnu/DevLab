@@ -4,7 +4,7 @@ import { X } from 'lucide-vue-next';
 
 export interface AppTextAreaProps {
   id?: string;
-  variant?: 'boxed' | 'line' | 'outlined' | 'underline';
+  variant?: 'boxed' | 'inset' | 'line' | 'outlined' | 'underline';
   label?: string;
   placeholder?: string;
   rows?: number;
@@ -21,7 +21,7 @@ const model = defineModel<string | number | null | undefined>({ default: '' });
 
 const props = withDefaults(defineProps<AppTextAreaProps>(), {
   id: () => useId(),
-  variant: 'boxed',
+  variant: 'inset',
   rows: 2,
   clearable: true,
 });
@@ -47,6 +47,15 @@ const containerClasses = computed(() => {
       isFocused.value ? 'his-box--focused' : '',
       isError.value ? 'his-box--error' : '',
       props.disabled ? 'his-box--disabled' : '',
+    ];
+  }
+  if (props.variant === 'inset') {
+    return [
+      'his-inset',
+      'his-inset--textarea',
+      isFocused.value ? 'his-inset--focused' : '',
+      isError.value ? 'his-inset--error' : '',
+      props.disabled ? 'his-inset--disabled' : '',
     ];
   }
   if (props.variant === 'outlined') {
@@ -99,6 +108,7 @@ watch(() => model.value, () => nextTick(autoResize));
     class="his-field"
     :class="[
       variant === 'underline' ? 'his-field--underline' : '',
+      variant === 'outlined' ? 'his-field--outlined' : '',
       isFocused ? 'his-field--focused' : '',
       isError ? 'his-field--error' : '',
     ]"
@@ -128,9 +138,8 @@ watch(() => model.value, () => nextTick(autoResize));
       <label
         v-if="variant === 'outlined' && label"
         :for="id"
-        class="his-outlined-label his-outlined-label--textarea"
+        class="his-outlined-label his-outlined-label--textarea floated"
         :class="{
-          floated: isFloated,
           focused: isFocused,
           error: isError,
         }"
@@ -139,13 +148,24 @@ watch(() => model.value, () => nextTick(autoResize));
       </label>
 
       <div class="his-box-body">
+        <label
+          v-if="variant === 'inset' && label"
+          :for="id"
+          class="his-inset-label"
+          :class="{
+            focused: isFocused,
+            error: isError,
+          }"
+        >
+          {{ label }}
+        </label>
         <textarea
           :id="id"
           ref="textareaRef"
           class="his-input"
           :rows="rows"
           :value="String(model ?? '')"
-          :placeholder="variant === 'underline' || variant === 'outlined' ? (isFocused || !label ? placeholder : '') : placeholder"
+          :placeholder="variant === 'underline' ? (isFocused || !label ? placeholder : '') : placeholder"
           :disabled="disabled"
           :readonly="readonly"
           :required="required"

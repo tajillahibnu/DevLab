@@ -777,4 +777,117 @@ class SimrsClientFoundationTest extends TestCase
             ->assertJsonPath('user.role', HospitalRbac::ROLE_KASIR);
         $this->getJson('/api/invoices')->assertOk();
     }
+
+    public function test_future_date_reservation_schedule_lookup_and_day_validation(): void
+    {
+        $this->travelTo(now()->startOfDay()->addHours(9));
+
+        $admin = User::factory()->create(['role' => HospitalRbac::ROLE_ADMIN_RS]);
+        $unit = Unit::create(['code' => 'INT', 'name' => 'Poli Penyakit Dalam', 'unit_type' => 'poli', 'queue_prefix' => 'B', 'floor_label' => 'Lt 2']);
+        $room = Room::create(['code' => 'R2', 'name' => 'Ruang Dalam 1', 'floor_label' => 'Lt 2', 'room_type' => 'consultation']);
+        $doctor = StaffProfile::create(['unit_id' => $unit->id, 'employee_code' => 'DR-INT', 'name' => 'dr. Maya Sp.PD', 'profession' => 'dokter']);
+        $patient = Patient::create(['mrn' => 'RM-000201', 'name' => 'Budi Santoso', 'address' => 'Jl. Anggrek No. 12', 'gender' => 'L']);
+
+        $tomorrow = now()->addDay();
+        $dayAfter = now()->addDays(2);
+
+        $this->actingAs($admin);
+        $scheduleId = $this->postJson('/api/hris/schedules', [
+            'staff_id' => $doctor->id,
+            'unit_id' => $unit->id,
+            'room_id' => $room->id,
+            'day_of_week' => $tomorrow->isoWeekday(),
+            'start_time' => '08:00',
+            'end_time' => '12:00',
+            'reservation_quota' => 5,
+            'walkin_quota' => 5,
+        ])->assertCreated()->json('schedule.id');
+
+        // Fetching practicing doctors for tomorrow + all_days returns both tomorrow's practicing schedule and all_schedules
+        $this->getJson('/api/hris/practicing-doctors?date=' . $tomorrow->toDateString() . '&all_days=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'practicing_doctors')
+            ->assertJsonPath('practicing_doctors.0.id', $scheduleId)
+            ->assertJsonCount(1, 'all_schedules');
+
+        // Booking on wrong day returns clear day-mismatch error
+        $this->postJson('/api/reservations', [
+            'patient_id' => $patient->id,
+            'doctor_schedule_id' => $scheduleId,
+            'reservation_date' => $dayAfter->toDateString(),
+            'slot_time' => '09:00',
+        ])->assertStatus(422)->assertJsonValidationErrors('reservation_date');
+
+        // Booking on matching future practice date succeeds and appears in /api/reservations
+        $this->postJson('/api/reservations', [
+            'patient_id' => $patient->id,
+            'doctor_schedule_id' => $scheduleId,
+            'reservation_date' => $tomorrow->toDateString(),
+            'slot_time' => '08:00',
+        ])->assertCreated();
+
+        $this->getJson('/api/reservations')
+            ->assertOk()
+            ->assertJsonCount(1, 'reservations');
+    }
+
+    public function test_patient_multi_token_search_by_mrn_name_address_nik_and_combination(): void
+    {
+        $admin = User::factory()->create(['role' => HospitalRbac::ROLE_ADMIN_RS]);
+        Patient::create([
+            'mrn' => 'RM-000301',
+            'nik' => '3174011122334455',
+            'name' => 'Siti Rahma',
+            'address' => 'Jl. Melati No. 8 Bandung',
+            'gender' => 'P',
+        ]);
+        Patient::create([
+            'mrn' => 'RM-000302',
+            'nik' => '3174099988776655',
+            'name' => 'Budi Santoso',
+            'address' => 'Jl. Mawar No. 3 Jakarta',
+            'gender' => 'L',
+        ]);
+
+        $this->actingAs($admin);
+
+        // Search by No. RM
+        $this->getJson('/api/patients?q=RM-000301')->assertOk()->assertJsonCount(1, 'patients')->assertJsonPath('patients.0.name', 'Siti Rahma');
+        // Search by Nama
+        $this->getJson('/api/patients?q=Budi')->assertOk()->assertJsonCount(1, 'patients')->assertJsonPath('patients.0.mrn', 'RM-000302');
+        // Search by Alamat
+        $this->getJson('/api/patients?q=Melati')->assertOk()->assertJsonCount(1, 'patients')->assertJsonPath('patients.0.mrn', 'RM-000301');
+        // Search by No. KTP (NIK)
+        $this->getJson('/api/patients?q=3174011122334455')->assertOk()->assertJsonCount(1, 'patients')->assertJsonPath('patients.0.mrn', 'RM-000301');
+        // Search by kombinasi Alamat + Nama (urutan terbalik)
+        $this->getJson('/api/patients?q=' . urlencode('Melati Siti'))->assertOk()->assertJsonCount(1, 'patients')->assertJsonPath('patients.0.mrn', 'RM-000301');
+        // Non-matching combination returns 0
+        $this->getJson('/api/patients?q=' . urlencode('Melati Budi'))->assertOk()->assertJsonCount(0, 'patients');
+
+        // Scoped identity + address disambiguation ("Slamet" at "Jl. Slamet" vs "Jl. Selamet" vs "Budi" at "Jl. Slamet")
+        Patient::create(['mrn' => 'RM-000303', 'name' => 'Slamet Riyadi', 'address' => 'Jl. Mawar No. 5', 'birth_date' => '1981-03-10', 'phone' => '081211110010', 'gender' => 'L']);
+        Patient::create(['mrn' => 'RM-000304', 'name' => 'Slamet Widodo', 'address' => 'Jl. Selamet No. 12', 'birth_date' => '1968-04-10', 'phone' => '081299990018', 'gender' => 'L']);
+        Patient::create(['mrn' => 'RM-000304B', 'name' => 'Slamet Kurniawan', 'address' => 'Jl. Selamet No. 12', 'birth_date' => '2002-09-01', 'phone' => '085788880025', 'gender' => 'L']);
+        Patient::create(['mrn' => 'RM-000305', 'name' => 'Budi Pramono', 'address' => 'Jl. Slamet No. 7', 'gender' => 'L']);
+
+        $this->getJson('/api/patients?q=Slamet&address=Selamet')
+            ->assertOk()
+            ->assertJsonCount(2, 'patients');
+
+        // Additional stacked filter by birth_date or phone narrows down among duplicate Slamet at Jl. Selamet
+        $this->getJson('/api/patients?q=Slamet&address=Selamet&birth_date=1968')
+            ->assertOk()
+            ->assertJsonCount(1, 'patients')
+            ->assertJsonPath('patients.0.mrn', 'RM-000304');
+
+        $this->getJson('/api/patients?q=Slamet&address=Selamet&phone=0857')
+            ->assertOk()
+            ->assertJsonCount(1, 'patients')
+            ->assertJsonPath('patients.0.mrn', 'RM-000304B');
+
+        // Even when exact spelling overlaps ("Slamet" + "Slamet"), Budi at Jl. Slamet does NOT match identity "Slamet"
+        $this->getJson('/api/patients?q=Slamet&address=Slamet')
+            ->assertOk()
+            ->assertJsonCount(0, 'patients');
+    }
 }

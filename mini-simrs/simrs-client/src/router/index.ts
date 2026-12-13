@@ -10,6 +10,7 @@ import inventarisRoutes from '@/features/inventaris/routes';
 import layananRoutes from '@/features/layanan/routes';
 import lisensiRoutes from '@/features/lisensi/routes';
 import managementRoutes from '@/features/management/routes';
+import pasienRoutes from '@/features/pasien/routes';
 import rawatJalanRoutes from '@/features/rawat-jalan/routes';
 
 const router = createRouter({
@@ -18,6 +19,7 @@ const router = createRouter({
     { path: '/', redirect: '/antrian' },
     ...authRoutes,
     ...antrianRoutes,
+    ...pasienRoutes,
     ...rawatJalanRoutes,
     ...layananRoutes,
     ...farmasiRoutes,

@@ -94,16 +94,27 @@ class QueueController extends Controller
 
     public function reservations(Request $request, ScheduleQuotaService $quota): JsonResponse
     {
-        $date = $request->query('date', now()->toDateString());
-        $schedules = DoctorSchedule::where('is_active', true)->get();
-        foreach ($schedules as $sched) {
-            $quota->expireOverdueReservations($sched->id, $date);
+        $date = $request->query('date');
+        if ($date) {
+            $schedules = DoctorSchedule::where('is_active', true)->get();
+            foreach ($schedules as $sched) {
+                $quota->expireOverdueReservations($sched->id, $date);
+            }
+        } else {
+            Reservation::where('status', 'booked')
+                ->where('checkin_deadline_at', '<=', now())
+                ->update(['status' => 'expired']);
         }
 
-        $list = Reservation::with(['patient', 'unit', 'doctor', 'room', 'queue', 'doctorSchedule'])
-            ->whereDate('reservation_date', $date)
-            ->orderBy('slot_time')
-            ->get();
+        $query = Reservation::with(['patient', 'unit', 'doctor', 'room', 'queue', 'doctorSchedule']);
+        if ($date) {
+            $query->whereDate('reservation_date', $date);
+        } else {
+            $query->whereDate('reservation_date', '>=', now()->toDateString())
+                ->orderBy('reservation_date');
+        }
+
+        $list = $query->orderBy('slot_time')->get();
 
         return response()->json(['reservations' => $list]);
     }

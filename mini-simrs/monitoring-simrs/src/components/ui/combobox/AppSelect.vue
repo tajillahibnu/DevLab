@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { Check, ChevronDown, Search, X } from 'lucide-vue-next';
-import { computed, nextTick, onMounted, onUnmounted, ref, useId, useSlots } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, useId, useSlots, watch } from 'vue';
 
 export interface AppSelectOption {
   value: string | number;
   label: string;
   subtitle?: string;
+  keywords?: string;
+  searchText?: string;
   disabled?: boolean;
   raw?: any;
 }
@@ -15,13 +17,17 @@ export interface AppSelectProps {
   options?: Array<any>;
   itemTitle?: string | ((item: any) => string);
   itemSubtitle?: string | ((item: any) => string);
+  itemKeywords?: string | ((item: any) => string);
   itemValue?: string | ((item: any) => any);
-  variant?: 'boxed' | 'line' | 'outlined' | 'underline';
+  variant?: 'boxed' | 'inset' | 'line' | 'outlined' | 'underline';
   size?: 'sm' | 'md';
   label?: string;
   placeholder?: string;
+  searchPlaceholder?: string;
   clearable?: boolean;
   searchable?: boolean;
+  inlineSearch?: boolean;
+  loading?: boolean;
   disabled?: boolean;
   guideText?: string;
   errorText?: string;
@@ -34,24 +40,32 @@ const props = withDefaults(defineProps<AppSelectProps>(), {
   options: () => [],
   itemTitle: 'label',
   itemValue: 'value',
-  variant: 'boxed',
+  variant: 'inset',
   size: 'md',
+  searchPlaceholder: 'Cari pilihan...',
   clearable: false,
   searchable: false,
+  inlineSearch: false,
+  loading: false,
 });
 
 const emit = defineEmits<{
   select: [option: AppSelectOption];
   clear: [];
+  search: [query: string];
 }>();
 
 const slots = useSlots();
 const triggerRef = ref<HTMLElement | null>(null);
 const menuRef = ref<HTMLElement | null>(null);
 const searchInputRef = ref<HTMLInputElement | null>(null);
+const inlineInputRef = ref<HTMLInputElement | null>(null);
 const isOpen = ref(false);
 const isFocused = ref(false);
 const searchQuery = ref('');
+const inlineText = ref('');
+const isTypingInline = ref(false);
+const activeOptionIndex = ref(-1);
 const menuStyle = ref<Record<string, string>>({});
 
 function resolveField(item: any, accessor: string | ((x: any) => any) | undefined, fallbackKey: string) {
@@ -70,10 +84,13 @@ const normalizedOptions = computed<AppSelectOption[]>(() =>
     const label = String(resolveField(item, props.itemTitle, 'title') || resolveField(item, 'label', 'nama') || '');
     const value = resolveField(item, props.itemValue, 'id');
     const subtitleRaw = props.itemSubtitle ? resolveField(item, props.itemSubtitle, 'subtitle') : item.subtitle;
+    const keywordsRaw = props.itemKeywords ? resolveField(item, props.itemKeywords, 'keywords') : item.keywords;
     return {
       value,
       label,
       subtitle: subtitleRaw ? String(subtitleRaw) : undefined,
+      keywords: keywordsRaw ? String(keywordsRaw) : undefined,
+      searchText: item.searchText !== undefined ? String(item.searchText) : undefined,
       disabled: Boolean(item.disabled),
       raw: item,
     };
@@ -95,17 +112,31 @@ const displayLabel = computed(() => {
 });
 
 const isError = computed(() => Boolean(props.errorText?.trim()));
-const isFloated = computed(() => isFocused.value || isOpen.value || hasValue.value);
-const showSearch = computed(() => props.searchable || normalizedOptions.value.length > 7);
+const isFloated = computed(() => isFocused.value || isOpen.value || hasValue.value || (props.inlineSearch && Boolean(inlineText.value)));
+const showSearch = computed(() => !props.inlineSearch && (props.searchable || normalizedOptions.value.length > 7));
+
+watch(
+  [selectedOption, () => props.inlineSearch],
+  ([opt, inline]) => {
+    if (!inline) return;
+    if (!isTypingInline.value) {
+      inlineText.value = opt ? opt.label : '';
+    }
+  },
+  { immediate: true },
+);
 
 const filteredOptions = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
-  if (!q) return normalizedOptions.value;
-  return normalizedOptions.value.filter(
-    (opt) =>
-      opt.label.toLowerCase().includes(q) ||
-      (opt.subtitle && opt.subtitle.toLowerCase().includes(q)),
-  );
+  const tokens = searchQuery.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return normalizedOptions.value;
+  return normalizedOptions.value.filter((opt) => {
+    const haystack = (
+      opt.searchText !== undefined
+        ? opt.searchText
+        : `${opt.label} ${opt.subtitle || ''} ${opt.keywords || ''}`
+    ).toLowerCase();
+    return tokens.every((token) => haystack.includes(token));
+  });
 });
 
 function updatePosition() {
@@ -126,7 +157,9 @@ function updatePosition() {
 async function openMenu() {
   if (props.disabled) return;
   isOpen.value = true;
-  searchQuery.value = '';
+  if (!props.inlineSearch) {
+    searchQuery.value = '';
+  }
   await nextTick();
   updatePosition();
   if (showSearch.value) {
@@ -137,16 +170,107 @@ async function openMenu() {
 function closeMenu() {
   isOpen.value = false;
   searchQuery.value = '';
+  isTypingInline.value = false;
+  activeOptionIndex.value = -1;
+  if (props.inlineSearch) {
+    inlineText.value = selectedOption.value ? selectedOption.value.label : '';
+  }
 }
 
+watch(searchQuery, (q) => {
+  if (isOpen.value) {
+    emit('search', q);
+  }
+});
+
 function toggleMenu() {
+  if (props.inlineSearch) {
+    if (!props.disabled) {
+      inlineInputRef.value?.focus();
+      if (!isOpen.value) void openMenu();
+    }
+    return;
+  }
   if (isOpen.value) closeMenu();
-  else openMenu();
+  else void openMenu();
+}
+
+function handleInlineFocus() {
+  if (props.disabled) return;
+  isFocused.value = true;
+  if (!isTypingInline.value && inlineText.value) {
+    nextTick(() => inlineInputRef.value?.select());
+  }
+  if (!isOpen.value) {
+    searchQuery.value = '';
+    void openMenu();
+  }
+}
+
+function handleInlineInput() {
+  isTypingInline.value = true;
+  searchQuery.value = inlineText.value;
+  activeOptionIndex.value = 0;
+  if (!isOpen.value) {
+    void openMenu();
+  }
+  if (!inlineText.value.trim() && hasValue.value) {
+    modelValue.value = '';
+    emit('clear');
+  }
+}
+
+function handleInlineKeydown(e: KeyboardEvent) {
+  if (props.disabled) return;
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    if (!isOpen.value) {
+      void openMenu();
+    }
+    const list = filteredOptions.value;
+    if (!list.length) return;
+    let next = activeOptionIndex.value + 1;
+    while (next < list.length && list[next]?.disabled) next += 1;
+    if (next < list.length) activeOptionIndex.value = next;
+    return;
+  }
+  if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    const list = filteredOptions.value;
+    if (!list.length) return;
+    let prev = activeOptionIndex.value - 1;
+    while (prev >= 0 && list[prev]?.disabled) prev -= 1;
+    if (prev >= 0) activeOptionIndex.value = prev;
+    return;
+  }
+  if (e.key === 'Enter' && isOpen.value) {
+    const list = filteredOptions.value;
+    const candidate =
+      (activeOptionIndex.value >= 0 ? list[activeOptionIndex.value] : null) ||
+      list.find((opt) => !opt.disabled);
+    if (candidate && !candidate.disabled) {
+      e.preventDefault();
+      chooseOption(candidate);
+    }
+    return;
+  }
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeMenu();
+    return;
+  }
+  if (e.key === 'Tab') {
+    closeMenu();
+  }
 }
 
 function chooseOption(opt: AppSelectOption) {
   if (opt.disabled) return;
   modelValue.value = opt.value;
+  isTypingInline.value = false;
+  if (props.inlineSearch) {
+    inlineText.value = opt.label;
+  }
   emit('select', opt);
   closeMenu();
 }
@@ -155,7 +279,15 @@ function handleClear(e: Event) {
   e.stopPropagation();
   if (props.disabled) return;
   modelValue.value = '';
+  inlineText.value = '';
+  searchQuery.value = '';
+  isTypingInline.value = false;
   emit('clear');
+  if (props.inlineSearch) {
+    void openMenu();
+    nextTick(() => inlineInputRef.value?.focus());
+    return;
+  }
   closeMenu();
 }
 
@@ -188,6 +320,7 @@ onUnmounted(() => {
     class="his-field"
     :class="[
       variant === 'underline' ? 'his-field--underline' : '',
+      variant === 'outlined' ? 'his-field--outlined' : '',
       isFocused || isOpen ? 'his-field--focused' : '',
       isError ? 'his-field--error' : '',
     ]"
@@ -218,11 +351,11 @@ onUnmounted(() => {
     </label>
 
     <div
-      :id="id"
+      :id="inlineSearch ? undefined : id"
       ref="triggerRef"
       role="combobox"
       :aria-expanded="isOpen"
-      :tabindex="disabled ? -1 : 0"
+      :tabindex="disabled || inlineSearch ? -1 : 0"
       class="his-select-trigger"
       :class="
         variant === 'boxed'
@@ -233,33 +366,39 @@ onUnmounted(() => {
               isError ? 'his-box--error' : '',
               disabled ? 'his-box--disabled' : '',
             ]
-          : variant === 'outlined'
+          : variant === 'inset'
             ? [
-                'his-outlined',
-                size === 'sm' ? 'his-outlined--sm' : '',
-                isFocused || isOpen ? 'his-outlined--focused' : '',
-                isError ? 'his-outlined--error' : '',
-                disabled ? 'his-outlined--disabled' : '',
+                'his-inset',
+                size === 'sm' ? 'his-inset--sm' : '',
+                isFocused || isOpen ? 'his-inset--focused' : '',
+                isError ? 'his-inset--error' : '',
+                disabled ? 'his-inset--disabled' : '',
               ]
-            : variant === 'line'
-              ? ['his-line-row', size === 'sm' ? 'his-line-row--sm' : '', disabled ? 'his-line-row--disabled' : '']
-              : 'his-control-row'
+            : variant === 'outlined'
+              ? [
+                  'his-outlined',
+                  size === 'sm' ? 'his-outlined--sm' : '',
+                  isFocused || isOpen ? 'his-outlined--focused' : '',
+                  isError ? 'his-outlined--error' : '',
+                  disabled ? 'his-outlined--disabled' : '',
+                ]
+              : variant === 'line'
+                ? ['his-line-row', size === 'sm' ? 'his-line-row--sm' : '', disabled ? 'his-line-row--disabled' : '']
+                : 'his-control-row'
       "
       @click="toggleMenu"
-      @focus="isFocused = true"
-      @blur="isFocused = false"
-      @keydown.enter.prevent="toggleMenu"
-      @keydown.space.prevent="toggleMenu"
+      @focus="!inlineSearch && (isFocused = true)"
+      @blur="!inlineSearch && (isFocused = false)"
+      @keydown.enter.prevent="!inlineSearch && toggleMenu()"
+      @keydown.space.prevent="!inlineSearch && toggleMenu()"
       @keydown.esc.prevent="closeMenu"
     >
       <label
         v-if="variant === 'outlined' && label"
-        class="his-outlined-label"
+        class="his-outlined-label floated"
         :class="{
-          floated: isFloated,
           focused: isFocused || isOpen,
           error: isError,
-          'with-prepend': Boolean(slots['prepend-inner']),
         }"
       >
         {{ label }}
@@ -270,10 +409,39 @@ onUnmounted(() => {
       </span>
 
       <div class="his-box-body">
-        <div class="his-select-value">
+        <span
+          v-if="variant === 'inset' && label"
+          class="his-inset-label"
+          :class="{
+            focused: isFocused || isOpen,
+            error: isError,
+          }"
+        >
+          {{ label }}
+        </span>
+        <input
+          v-if="inlineSearch"
+          :id="id"
+          ref="inlineInputRef"
+          v-model="inlineText"
+          type="text"
+          class="his-raw-input his-select-inline-input"
+          autocomplete="off"
+          :placeholder="searchPlaceholder || placeholder || 'Ketik untuk mencari...'"
+          :disabled="disabled"
+          @click.stop="handleInlineFocus"
+          @focus="handleInlineFocus"
+          @blur="isFocused = false"
+          @input="handleInlineInput"
+          @keydown="handleInlineKeydown"
+        />
+        <div v-else class="his-select-value">
           <span v-if="displayLabel">{{ displayLabel }}</span>
-          <span v-else-if="placeholder && (variant === 'boxed' || variant === 'line' || !label || isOpen)" class="his-select-placeholder">
+          <span v-else-if="placeholder && (variant !== 'underline' || !label || isOpen)" class="his-select-placeholder">
             {{ placeholder }}
+          </span>
+          <span v-else-if="variant === 'outlined' || variant === 'inset'" class="his-select-placeholder">
+            Pilih opsi...
           </span>
           <span v-else class="his-select-placeholder">&nbsp;</span>
         </div>
@@ -281,7 +449,7 @@ onUnmounted(() => {
 
       <div class="his-actions">
         <button
-          v-if="clearable && hasValue && !disabled"
+          v-if="clearable && (hasValue || (inlineSearch && inlineText)) && !disabled"
           type="button"
           class="his-icon-btn"
           tabindex="-1"
@@ -307,25 +475,31 @@ onUnmounted(() => {
       <div v-if="isOpen" ref="menuRef" class="his-select-menu" :style="menuStyle" @keydown.esc="closeMenu">
         <div v-if="showSearch" class="his-select-search">
           <Search :size="14" style="color:var(--his-label-rest);flex:0 0 auto" />
-          <input ref="searchInputRef" v-model="searchQuery" type="text" placeholder="Cari pilihan..." />
+          <input ref="searchInputRef" v-model="searchQuery" type="text" :placeholder="searchPlaceholder" />
         </div>
         <div class="his-select-list">
           <button
-            v-for="opt in filteredOptions"
+            v-for="(opt, idx) in filteredOptions"
             :key="String(opt.value)"
             type="button"
             class="his-select-option"
-            :class="{ selected: String(opt.value) === String(modelValue ?? '') }"
+            :class="{
+              selected: String(opt.value) === String(modelValue ?? ''),
+              'is-highlighted': idx === activeOptionIndex,
+            }"
             :disabled="opt.disabled"
-            @click="chooseOption(opt)"
+            @mousedown.prevent="chooseOption(opt)"
           >
             <div>
               <span class="his-opt-title">{{ opt.label }}</span>
               <span v-if="opt.subtitle" class="his-opt-sub">{{ opt.subtitle }}</span>
             </div>
-            <Check v-if="String(opt.value) === String(modelValue ?? '')" :size="15" style="color:var(--his-accent);flex:0 0 auto" />
+            <Check v-if="String(opt.value) === String(modelValue ?? '')" :size="15" style="color:#475569;flex:0 0 auto" />
           </button>
-          <div v-if="filteredOptions.length === 0" class="his-select-empty">
+          <div v-if="loading && filteredOptions.length === 0" class="his-select-empty">
+            Mencari data...
+          </div>
+          <div v-else-if="filteredOptions.length === 0" class="his-select-empty">
             Tidak ada pilihan yang cocok.
           </div>
         </div>
