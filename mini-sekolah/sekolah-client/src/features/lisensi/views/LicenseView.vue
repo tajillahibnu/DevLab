@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 import { KeyRound, RefreshCw, ShieldCheck, Upload } from 'lucide-vue-next';
-import { AppButton, AppSelect, AppTableWidgetMenu, AppTextArea, AppTextField } from '@/components/ui';
+import { AppButton, AppDataTable, AppFilterBar, AppSelect, AppTextArea, AppTextField } from '@/components/ui';
 import { apiFetch, refreshPrintStatus } from '@/lib/api';
 import { useHeaderWidgets } from '@/lib/headerWidgets';
 
@@ -163,14 +163,6 @@ onMounted(loadAll);
     <p v-if="error" class="alert-err">{{ error }}</p>
     <p v-if="notice" class="alert-ok">{{ notice }}</p>
 
-    <div class="toolbar-row" style="justify-content:flex-end">
-      <div class="row-actions">
-        <AppButton size="sm" variant="secondary" @click="syncOutbox"><Upload :size="14" /> Sinkronkan Outbox</AppButton>
-        <button type="button" class="btn-icon-only" title="Segarkan" @click="loadAll"><RefreshCw :size="15" /></button>
-        <AppTableWidgetMenu />
-      </div>
-    </div>
-
     <div class="grid-2">
       <section class="card">
         <div class="card-head">
@@ -216,26 +208,31 @@ onMounted(loadAll);
       </section>
     </div>
 
-    <section class="card">
-      <div class="card-head">
-        <h3>Riwayat Pemakaian Kuota Lokal ({{ ledgers.length }})</h3>
-        <span class="pill-badge" data-tone="lavender">LEDGER LOKAL</span>
-      </div>
-      <table class="tbl">
-        <thead>
-          <tr><th>Waktu</th><th>Event</th><th>Referensi</th><th>Perubahan</th><th>Saldo</th><th>Catatan</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="l in ledgers" :key="l.id">
-            <td class="mono">{{ new Date(l.created_at).toLocaleString('id-ID') }}</td>
-            <td><span class="pill-badge" :data-tone="l.event_type === 'grant' ? 'mint' : 'peach'">{{ l.event_type }}</span></td>
-            <td class="mono">{{ l.reference_code || '—' }}</td>
-            <td class="mono">{{ l.delta > 0 ? `+${l.delta}` : l.delta }}</td>
-            <td class="mono">{{ l.balance_before }} → {{ l.balance_after }}</td>
-            <td>{{ l.note || '—' }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
+    <AppDataTable
+      title="Riwayat Pemakaian Kuota Lokal"
+      :is-empty="ledgers.length === 0"
+      empty-text="Belum ada riwayat pemakaian kuota."
+    >
+      <template #filters>
+        <AppFilterBar @reload="loadAll">
+          <template #right>
+            <AppButton size="sm" variant="secondary" @click="syncOutbox"><Upload :size="14" /> Sinkronkan Outbox</AppButton>
+          </template>
+        </AppFilterBar>
+      </template>
+      <template #head>
+        <tr><th>Waktu</th><th>Event</th><th>Referensi</th><th>Perubahan</th><th>Saldo</th><th>Catatan</th></tr>
+      </template>
+      <template #body>
+        <tr v-for="l in ledgers" :key="l.id">
+          <td class="mono">{{ new Date(l.created_at).toLocaleString('id-ID') }}</td>
+          <td><span class="pill-badge" :data-tone="l.event_type === 'grant' ? 'mint' : 'peach'">{{ l.event_type }}</span></td>
+          <td class="mono">{{ l.reference_code || '—' }}</td>
+          <td class="mono">{{ l.delta > 0 ? `+${l.delta}` : l.delta }}</td>
+          <td class="mono">{{ l.balance_before }} → {{ l.balance_after }}</td>
+          <td>{{ l.note || '—' }}</td>
+        </tr>
+      </template>
+    </AppDataTable>
   </section>
 </template>

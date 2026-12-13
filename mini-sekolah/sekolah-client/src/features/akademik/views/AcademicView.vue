@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { Award, BookOpen, ClipboardCheck, Printer, RefreshCw, Users } from 'lucide-vue-next';
+import { Award, BookOpen, ClipboardCheck, Printer, Users } from 'lucide-vue-next';
 import {
   AppButton,
   AppCheckbox,
@@ -251,7 +251,6 @@ onMounted(loadAll);
 
     <div class="toolbar-row">
       <AppTabs v-model="activeTab" :items="tabs" />
-      <button type="button" class="btn-icon-only" title="Segarkan" :disabled="loading" @click="loadAll"><RefreshCw :size="15" /></button>
     </div>
 
     <AppDataTable v-if="activeTab === 'assessments'" title="Daftar Nilai & Rapor Siswa" :is-empty="filteredAssessments.length === 0" empty-text="Belum ada nilai akademik.">

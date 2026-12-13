@@ -4,18 +4,18 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "plugins/floorplan",
-    "plugins/kiosk",
-    "plugins/display"
+    "plugins/website-sekolah",
+    "plugins/ujian-sd",
+    "plugins/ujian-smp"
   ],
   "scripts": {
     "dev": "vite --config vite.frontend.config.js",
     "dev:all": "node scripts/dev-all.js",
     "build": "vite build --config vite.frontend.config.js",
     "build:legacy": "vite build",
-    "dev:floorplan": "npm --workspace plugins/floorplan run dev",
-    "dev:kiosk": "npm --workspace plugins/kiosk run dev",
-    "dev:display": "npm --workspace plugins/display run dev",
+    "dev:website-sekolah": "npm --workspace plugins/website-sekolah run dev",
+    "dev:ujian-sd": "npm --workspace plugins/ujian-sd run dev",
+    "dev:ujian-smp": "npm --workspace plugins/ujian-smp run dev",
     "build:plugins": "npm run build --workspaces"
   },
   "devDependencies": {

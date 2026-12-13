@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { Eye, GraduationCap, Printer, RefreshCw, Trash2, UserPlus } from 'lucide-vue-next';
+import { Eye, GraduationCap, Printer, Trash2, UserPlus } from 'lucide-vue-next';
 import {
   AppButton,
   AppDataTable,
@@ -216,12 +216,6 @@ onMounted(loadAll);
   <section class="page-stack">
     <p v-if="error" class="alert-err">{{ error }}</p>
     <p v-if="notice" class="alert-ok">{{ notice }}</p>
-
-    <div class="toolbar-row" style="justify-content:flex-end">
-      <button type="button" class="btn-icon-only" title="Segarkan" :disabled="loading" @click="loadAll">
-        <RefreshCw :size="15" />
-      </button>
-    </div>
 
     <AppDataTable
       title="Direktori Siswa & NISN"

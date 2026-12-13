@@ -37,14 +37,14 @@ mini-sekolah/
 └── sekolah-client/
     ├── src/
     ├── plugins/
-    │   ├── floorplan/
-    │   ├── kiosk/
-    │   └── display/
+    │   ├── website-sekolah/
+    │   ├── ujian-sd/
+    │   └── ujian-smp/
     └── static/server/
 ```
 
 ## Prinsip arsitektur
 
 - Pertahankan pemisahan `monitoring-sekolah` dan `sekolah-client`.
-- Pertahankan plugin (`kiosk`, `display`, `floorplan`) sebagai frontend terpisah yang mengonsumsi backend `sekolah-client/static/server` melalui endpoint `/api/public/*`.
+- Pertahankan plugin (`website-sekolah` sebagai Website Profil Sekolah, `ujian-sd` untuk Ujian SD/MI, dan `ujian-smp` untuk Ujian SMP/MTs) sebagai frontend terpisah yang mengonsumsi backend `sekolah-client/static/server` melalui endpoint `/api/public/*`.
 - Jaga independensi modul di Laravel (`Template` vs modul domain): **dilarang** memakai hard foreign key lintas modul (`->constrained(...)` ke tabel modul lain) maupun hardcode menu bisnis di `Template`.

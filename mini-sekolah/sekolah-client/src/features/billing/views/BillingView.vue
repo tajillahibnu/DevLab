@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { CreditCard, Printer, Receipt, RefreshCw, ShieldCheck } from 'lucide-vue-next';
+import { CreditCard, Printer, Receipt, ShieldCheck } from 'lucide-vue-next';
 import {
   AppButton,
   AppDataTable,
@@ -169,7 +169,6 @@ onMounted(loadAll);
 
     <div class="toolbar-row">
       <AppTabs v-model="activeTab" :items="tabs" />
-      <button type="button" class="btn-icon-only" title="Segarkan" :disabled="loading" @click="loadAll"><RefreshCw :size="15" /></button>
     </div>
 
     <AppDataTable v-if="activeTab === 'invoices'" title="Tagihan SPP & Keuangan Siswa" :is-empty="filteredInvoices.length === 0" empty-text="Belum ada tagihan SPP.">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { CalendarClock, CheckCircle2, Printer, RefreshCw, Ticket } from 'lucide-vue-next';
+import { CalendarClock, CheckCircle2, Printer, Ticket } from 'lucide-vue-next';
 import {
   AppButton,
   AppDataTable,
@@ -189,11 +189,6 @@ onMounted(loadAll);
 
     <div class="toolbar-row">
       <AppTabs v-model="activeTab" :items="tabs" />
-      <div class="row-actions">
-        <button type="button" class="btn-icon-only" title="Segarkan" :disabled="loading" @click="loadAll">
-          <RefreshCw :size="15" />
-        </button>
-      </div>
     </div>
 
     <AppDataTable

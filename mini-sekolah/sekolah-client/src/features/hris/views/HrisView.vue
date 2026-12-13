@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { Building2, CalendarClock, Clock, RefreshCw, Trash2, UserPlus, Users } from 'lucide-vue-next';
+import { Building2, CalendarClock, Clock, Trash2, UserPlus, Users } from 'lucide-vue-next';
 import {
   AppButton,
   AppDataTable,
@@ -180,7 +180,6 @@ onMounted(loadAll);
 
     <div class="toolbar-row">
       <AppTabs v-model="activeTab" :items="tabs" />
-      <button type="button" class="btn-icon-only" title="Segarkan" :disabled="loading" @click="loadAll"><RefreshCw :size="15" /></button>
     </div>
 
     <AppDataTable v-if="activeTab === 'staff'" title="Direktori Guru & Tenaga Kependidikan" :is-empty="filteredStaff.length === 0" empty-text="Belum ada data pegawai.">

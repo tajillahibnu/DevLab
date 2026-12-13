@@ -1,6 +1,6 @@
 # Panduan Palet Warna & Sistem Desain UI (`mini-sekolah`)
 
-Dokumen ini menjadi *single source of truth* untuk palet warna, tipografi, token semantik, dan pola tata letak seluruh aplikasi di `mini-sekolah` (`monitoring-sekolah`, `sekolah-client`, serta plugin `kiosk`, `display`, dan `floorplan`), mengadopsi sistem desain *Medica UI Kit* + pola operasional terpadu dari `mini-simrs`.
+Dokumen ini menjadi *single source of truth* untuk palet warna, tipografi, token semantik, dan pola tata letak seluruh aplikasi di `mini-sekolah` (`monitoring-sekolah`, `sekolah-client`, serta plugin `website-sekolah`, `ujian-sd`, dan `ujian-smp`), mengadopsi sistem desain *Medica UI Kit* + pola operasional terpadu dari `mini-simrs`.
 
 ---
 

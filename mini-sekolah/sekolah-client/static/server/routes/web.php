@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\Academic\Controllers\AcademicController;
+use Modules\Academic\Controllers\PublicPortalController;
 use Modules\Academic\Controllers\ServiceCatalogController;
 use Modules\Auth\Controllers\AuthController;
 use Modules\Billing\Controllers\BillingController;
@@ -21,9 +22,15 @@ Route::prefix('api')->group(function () {
     Route::get('/csrf-token', [AuthController::class, 'csrfToken']);
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:15,1');
 
-    // Public LAN endpoints for Kiosk, Display & Floorplan plugins
+    // Public LAN endpoints for Website Profil Sekolah (plugins/kiosk), Ujian Online Siswa (plugins/display) & Board
     Route::prefix('public')->group(function () {
         Route::get('/board', [QueueController::class, 'publicBoard']);
+        Route::get('/school-profile', [PublicPortalController::class, 'schoolProfile']);
+        Route::post('/ppdb-inquiry', [PublicPortalController::class, 'ppdbInquiry']);
+        Route::get('/exams', [PublicPortalController::class, 'exams']);
+        Route::post('/exams/login', [PublicPortalController::class, 'examLogin']);
+        Route::post('/exams/attempts/{attemptCode}/answer', [PublicPortalController::class, 'saveExamAnswer']);
+        Route::post('/exams/attempts/{attemptCode}/submit', [PublicPortalController::class, 'submitExam']);
         Route::post('/kiosk-lookup', [QueueController::class, 'publicKioskLookup']);
         Route::post('/kiosk-verify', [QueueController::class, 'publicKioskVerify']);
         Route::post('/kiosk-take', [QueueController::class, 'publicKioskTake']);
@@ -87,6 +94,9 @@ Route::prefix('api')->group(function () {
         Route::post('/academic/sessions', [AcademicController::class, 'storeClassSession'])->middleware('permission:academic.grade');
         Route::post('/academic/assessments', [AcademicController::class, 'storeAssessment'])->middleware('permission:academic.grade');
         Route::post('/academic/counseling-notes', [AcademicController::class, 'storeCounselingNote'])->middleware('permission:academic.grade');
+        Route::get('/academic/exams', [AcademicController::class, 'exams'])->middleware('permission:academic.view');
+        Route::post('/academic/exams', [AcademicController::class, 'storeExam'])->middleware('permission:academic.grade');
+        Route::post('/academic/exams/{exam}/questions', [AcademicController::class, 'storeExamQuestion'])->middleware('permission:academic.grade');
 
         // Master Layanan Akademik, Surat & Ekstrakurikuler
         Route::get('/services', [ServiceCatalogController::class, 'index'])->middleware('permission:academic.view');

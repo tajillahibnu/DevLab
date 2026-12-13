@@ -19,11 +19,21 @@ const processes = [
     name: 'laravel',
     prefixColor: 'red',
   },
-  ...['floorplan', 'kiosk', 'display'].map((plugin, index) => ({
-    command: `npm run dev --prefix plugins/${plugin} -- --host 127.0.0.1 --port ${5175 + index}`,
-    name: plugin,
-    prefixColor: ['cyan', 'magenta', 'yellow'][index],
-  })),
+  {
+    command: 'npm run dev --prefix plugins/website-sekolah -- --host 127.0.0.1 --port 5176',
+    name: 'website-sekolah',
+    prefixColor: 'cyan',
+  },
+  {
+    command: 'npm run dev --prefix plugins/ujian-sd -- --host 127.0.0.1 --port 5177',
+    name: 'ujian-sd',
+    prefixColor: 'green',
+  },
+  {
+    command: 'npm run dev --prefix plugins/ujian-smp -- --host 127.0.0.1 --port 5178',
+    name: 'ujian-smp',
+    prefixColor: 'magenta',
+  },
 ];
 
 concurrently(processes, {

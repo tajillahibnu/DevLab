@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { Activity, FileText, Printer, RefreshCw } from 'lucide-vue-next';
+import { Activity, FileText, Printer } from 'lucide-vue-next';
 import {
   AppButton,
   AppDataTable,
@@ -150,7 +150,6 @@ onMounted(loadAll);
 
     <div class="toolbar-row">
       <AppTabs v-model="activeTab" :items="tabs" />
-      <button type="button" class="btn-icon-only" title="Segarkan" :disabled="loading" @click="loadAll"><RefreshCw :size="15" /></button>
     </div>
 
     <AppDataTable v-if="activeTab === 'requests'" title="Permohonan Layanan & Surat Siswa" :is-empty="filteredRequests.length === 0" empty-text="Belum ada pengajuan layanan.">

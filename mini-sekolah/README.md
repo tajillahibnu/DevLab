@@ -14,9 +14,9 @@ mini-sekolah/
 └── sekolah-client/
     ├── src/                     # Frontend Vue utama Sekolah Client
     ├── plugins/                 # Frontend dengan build terpisah
-    │   ├── floorplan/           # Denah ruang kelas, lab & gedung sekolah
-    │   ├── kiosk/               # Anjungan mandiri TU, PPDB & cek NISN/NIP
-    │   └── display/             # Papan jadwal KBM & panggilan antrean TU
+    │   ├── website-sekolah/     # Website Profil Sekolah & PPDB Online
+    │   ├── ujian-sd/            # Ujian Online Ramah Anak SD / MI
+    │   └── ujian-smp/           # Portal Ujian Online SMP / MTs (CBT)
     ├── static/server/           # Satu backend Laravel Sekolah Client
     ├── vite.frontend.config.js
     └── package.json
@@ -70,7 +70,7 @@ cd D:\kantor\development\ID-Grow\DevLab\mini-sekolah\monitoring-sekolah
 npm run dev:all
 ```
 
-### Sekolah Client + Plugins (Backend `:8000`, Frontend `:5173`, Floorplan `:5175`, Kiosk `:5176`, Display `:5177`)
+### Sekolah Client + Plugins (Backend `:8000`, Frontend `:5173`, Website Profil Sekolah `:5176`, Ujian SD/MI `:5177`, Ujian SMP/MTs `:5178`)
 
 ```powershell
 cd D:\kantor\development\ID-Grow\DevLab\mini-sekolah\sekolah-client

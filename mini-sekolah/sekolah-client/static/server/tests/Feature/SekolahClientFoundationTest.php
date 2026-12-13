@@ -6,7 +6,10 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Academic\Models\AcademicYear;
 use Modules\Academic\Models\Classroom;
+use Modules\Academic\Models\ExamQuestion;
+use Modules\Academic\Models\OnlineExam;
 use Modules\Academic\Models\Student;
+use Modules\Academic\Models\StudentAssessment;
 use Modules\Academic\Models\Subject;
 use Modules\Auth\Support\SchoolRbac;
 use Modules\Billing\Models\FundingSource;
@@ -184,6 +187,102 @@ class SekolahClientFoundationTest extends TestCase
         $this->postJson("/api/invoices/{$invoiceId}/settle-claim")
             ->assertOk()
             ->assertJsonPath('invoice.fund_claim_status', 'settled');
+    }
+
+    public function test_public_school_profile_ppdb_and_student_online_exam_flow(): void
+    {
+        $year = AcademicYear::create(['code' => '2026/2027-G1', 'name' => '2026/2027 Ganjil', 'semester' => 'ganjil', 'is_active' => true]);
+        $classroom = Classroom::create(['code' => 'X-A', 'name' => 'Kelas X-A', 'grade_level' => '10', 'academic_year_id' => $year->id]);
+        $subject = Subject::create(['code' => 'MTK', 'name' => 'Matematika', 'category' => 'wajib', 'credit_hours' => 4, 'kkm_score' => 75]);
+        $student = Student::create([
+            'nisn' => '0091122334',
+            'nis' => '2699',
+            'name' => 'Siti Pelajar',
+            'birth_date' => '2010-03-15',
+            'gender' => 'P',
+            'grade_level' => '10',
+        ]);
+
+        // Public school profile endpoint works without login
+        $this->getJson('/api/public/school-profile')
+            ->assertOk()
+            ->assertJsonPath('stats.students_total', 1);
+
+        // Public PPDB inquiry creates reservation
+        $this->postJson('/api/public/ppdb-inquiry', [
+            'visitor_name' => 'Bapak Andi',
+            'visitor_phone' => '08123456789',
+            'reserved_date' => now()->addDay()->format('Y-m-d'),
+            'slot_time' => '10:00',
+        ])->assertCreated()->assertJsonPath('reservation.status', 'booked');
+
+        // Online exam setup & student login -> answer -> submit
+        $exam = OnlineExam::create([
+            'exam_code' => 'UJN-MTK',
+            'title' => 'UAS Matematika',
+            'subject_id' => $subject->id,
+            'classroom_id' => $classroom->id,
+            'academic_year_id' => $year->id,
+            'duration_minutes' => 30,
+            'token_code' => 'MTK99',
+            'is_active' => true,
+        ]);
+
+        $q1 = ExamQuestion::create([
+            'online_exam_id' => $exam->id,
+            'order_num' => 1,
+            'question_text' => '2 + 3 = ?',
+            'option_a' => '4',
+            'option_b' => '5',
+            'option_c' => '6',
+            'option_d' => '7',
+            'correct_option' => 'B',
+            'points' => 50,
+        ]);
+        $q2 = ExamQuestion::create([
+            'online_exam_id' => $exam->id,
+            'order_num' => 2,
+            'question_text' => '10 - 4 = ?',
+            'option_a' => '6',
+            'option_b' => '5',
+            'option_c' => '4',
+            'option_d' => '3',
+            'correct_option' => 'A',
+            'points' => 50,
+        ]);
+
+        // Wrong token rejected
+        $this->postJson('/api/public/exams/login', [
+            'identifier' => '0091122334',
+            'birth_date' => '2010-03-15',
+            'token_code' => 'SALAH',
+        ])->assertStatus(422)->assertJsonValidationErrors('token_code');
+
+        // Valid login returns attempt and hides correct_option
+        $loginRes = $this->postJson('/api/public/exams/login', [
+            'identifier' => '0091122334',
+            'birth_date' => '2010-03-15',
+            'token_code' => 'MTK99',
+        ])->assertOk()
+            ->assertJsonPath('student.name', 'Siti Pelajar')
+            ->assertJsonCount(2, 'exam.questions');
+
+        $this->assertArrayNotHasKey('correct_option', $loginRes->json('exam.questions.0'));
+        $attemptCode = $loginRes->json('attempt.attempt_code');
+
+        $this->postJson("/api/public/exams/attempts/{$attemptCode}/answer", [
+            'question_id' => $q1->id,
+            'selected_option' => 'B',
+        ])->assertOk();
+
+        $this->postJson("/api/public/exams/attempts/{$attemptCode}/submit", [
+            'answers' => [$q2->id => 'A'],
+        ])->assertOk()
+            ->assertJsonPath('attempt.status', 'submitted')
+            ->assertJsonPath('attempt.correct_count', 2)
+            ->assertJsonPath('passed', true);
+
+        $this->assertSame(100.0, (float) StudentAssessment::where('student_id', $student->id)->value('score'));
     }
 
     /**

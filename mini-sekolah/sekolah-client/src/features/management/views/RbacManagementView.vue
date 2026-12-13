@@ -40,6 +40,15 @@ const loading = ref(false);
 const error = ref('');
 const notice = ref('');
 
+const menus = ref<any[]>([]);
+const componentKeys = ref<string[]>([]);
+const icons = ref<string[]>([]);
+const tones = ref<string[]>([]);
+
+const roles = ref<any[]>([]);
+const permissions = ref<any[]>([]);
+const users = ref<any[]>([]);
+
 useHeaderWidgets(() => [
   {
     id: 'rbac-menus',
@@ -66,15 +75,6 @@ useHeaderWidgets(() => [
     icon: Users,
   },
 ]);
-
-const menus = ref<any[]>([]);
-const componentKeys = ref<string[]>([]);
-const icons = ref<string[]>([]);
-const tones = ref<string[]>([]);
-
-const roles = ref<any[]>([]);
-const permissions = ref<any[]>([]);
-const users = ref<any[]>([]);
 
 const menuModalOpen = ref(false);
 const editingMenu = ref<any | null>(null);
