@@ -376,7 +376,7 @@ onUnmounted(() => {
       <span v-if="prefixLabel" class="his-filter-prefix">{{ prefixLabel }}:</span>
       <span class="his-filter-val">{{ displayLabel || placeholder || 'Semua' }}</span>
       <button
-        v-if="hasValue && !disabled"
+        v-if="clearable && hasValue && !disabled"
         type="button"
         class="his-filter-clear"
         tabindex="-1"

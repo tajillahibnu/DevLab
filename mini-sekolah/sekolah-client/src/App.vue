@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
-import { LogOut } from 'lucide-vue-next';
+import { CircleHelp, Lock, LogOut } from 'lucide-vue-next';
 import PrintSlipModal from './components/PrintSlipModal.vue';
-import { AppHeader, PageHeader, SidebarNav, type HeaderNotification } from './components/ui';
+import { AboutAppModal, AppHeader, PageHeader, SidebarNav, type HeaderNotification } from './components/ui';
 import { clientState, logout, switchRole } from './lib/api';
 import { findFirstAllowedMenuPath, syncDynamicRoutes } from './router';
 
@@ -19,6 +19,10 @@ const sidebarCollapsed = ref(
   typeof window !== 'undefined' && window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1',
 );
 const readNotifIds = ref<string[]>([]);
+const aboutOpen = ref(false);
+
+const printLocked = computed(() => Boolean(clientState.printEligibility && !clientState.printEligibility.allowed));
+const printLockReason = computed(() => clientState.printEligibility?.reason || '');
 
 watch(
   () => route.path,
@@ -124,6 +128,16 @@ async function handleLogout() {
   await logout();
   await router.push('/login');
 }
+
+function handleOpenLicense() {
+  mobileMenuOpen.value = false;
+  router.push('/lisensi');
+}
+
+function handleOpenAbout() {
+  mobileMenuOpen.value = false;
+  aboutOpen.value = true;
+}
 </script>
 
 <template>
@@ -140,22 +154,17 @@ async function handleLogout() {
 
     <AppHeader
       app-name="Sekolah Client"
-      :app-version="appVersion"
       :menus="clientState.menus"
       :role-label="clientState.user?.role_label || ''"
-      :license-summary="licenseSummary"
       :active-role-id="clientState.user?.active_role_id ?? null"
       :assigned-roles="clientState.user?.assigned_roles || []"
       :switching-role="switchingRole"
       :sidebar-collapsed="sidebarCollapsed"
-      :print-locked="Boolean(clientState.printEligibility && !clientState.printEligibility.allowed)"
-      :print-lock-reason="clientState.printEligibility?.reason || ''"
       :notifications="headerNotifications"
       @mark-all-read="markAllRead"
       @click-notification="handleNotificationClick"
       @toggle-sidebar="handleToggleSidebar"
       @select-role="handleSelectRole"
-      @open-license="router.push('/lisensi')"
     />
 
     <aside>
@@ -172,10 +181,36 @@ async function handleLogout() {
       <SidebarNav :menus="clientState.menus" :collapsed="sidebarCollapsed" aria-label="Menu Sekolah Client" />
 
       <div class="brand">
-        <button type="button" class="aside-logout-row" title="Keluar dari Sesi" @click="handleLogout">
-          <span class="nav-icon-bare"><LogOut :size="15" /></span>
-          <span class="brand-text">Keluar dari Sesi</span>
-        </button>
+        <div class="aside-footer-bar">
+          <button type="button" class="aside-logout-row" title="Keluar dari Sesi" @click="handleLogout">
+            <span class="nav-icon-bare"><LogOut :size="15" /></span>
+            <span class="brand-text">Keluar dari Sesi</span>
+          </button>
+
+          <div class="aside-footer-actions">
+            <button
+              v-if="printLocked"
+              type="button"
+              class="aside-footer-icon-btn is-lock"
+              :aria-label="`Print Lock Aktif: ${printLockReason}`"
+              :title="`Print Lock Aktif: ${printLockReason}`"
+              @click="handleOpenLicense"
+            >
+              <Lock :size="15" />
+            </button>
+
+            <button
+              type="button"
+              class="aside-footer-icon-btn"
+              :class="{ 'is-active': aboutOpen }"
+              aria-label="Tentang Aplikasi"
+              title="Tentang Aplikasi"
+              @click="handleOpenAbout"
+            >
+              <CircleHelp :size="15" />
+            </button>
+          </div>
+        </div>
       </div>
     </aside>
 
@@ -190,6 +225,14 @@ async function handleLogout() {
         :facility="clientState.printModalDoc.facility"
         :doc="clientState.printModalDoc.payload"
         @close="clientState.printModalDoc = null"
+      />
+
+      <AboutAppModal
+        :open="aboutOpen"
+        app-name="Sekolah Client"
+        :app-version="appVersion"
+        :role-label="clientState.user?.role_label || ''"
+        @close="aboutOpen = false"
       />
     </main>
   </div>

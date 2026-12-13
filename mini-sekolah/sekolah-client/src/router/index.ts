@@ -11,6 +11,7 @@ import layananRoutes from '@/features/layanan/routes';
 import lisensiRoutes from '@/features/lisensi/routes';
 import managementRoutes from '@/features/management/routes';
 import siswaRoutes from '@/features/siswa/routes';
+import ujianRoutes from '@/features/ujian/routes';
 
 const router = createRouter({
   history: createWebHistory(),
@@ -20,6 +21,7 @@ const router = createRouter({
     ...antrianRoutes,
     ...siswaRoutes,
     ...akademikRoutes,
+    ...ujianRoutes,
     ...layananRoutes,
     ...inventarisRoutes,
     ...billingRoutes,

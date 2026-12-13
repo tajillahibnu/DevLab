@@ -1,3 +1,4 @@
+export { default as AppDrawer } from './AppDrawer.vue';
 export { default as AppFormModal } from './AppFormModal.vue';
 export { default as AppModal } from './AppModal.vue';
 export {

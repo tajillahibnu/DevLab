@@ -73,7 +73,10 @@ class AuthController extends Controller
             ->where('roles.is_active', true)
             ->first();
 
-        if (! $role && $user->role === SchoolRbac::ROLE_SUPERADMIN) {
+        $canSwitchAllRoles = $user->role === SchoolRbac::ROLE_SUPERADMIN
+            || $user->roles()->where('roles.slug', SchoolRbac::ROLE_SUPERADMIN)->exists();
+
+        if (! $role && $canSwitchAllRoles) {
             $role = Role::where('id', $data['role_id'])->where('is_active', true)->first();
         }
 

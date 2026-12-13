@@ -29,7 +29,7 @@ const emit = defineEmits<{
 
 <template>
   <div class="tbl-filter-bar">
-    <div class="tbl-filter-controls">
+    <div v-if="Boolean($slots.default) || hasActive" class="tbl-filter-controls">
       <span class="tbl-filter-label">
         <Filter :size="12" />
         <span>{{ label }}</span>

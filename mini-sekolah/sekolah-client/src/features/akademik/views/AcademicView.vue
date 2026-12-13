@@ -314,7 +314,7 @@ onMounted(loadAll);
         <AppSelect v-model="gradeForm.student_id" label="Siswa" searchable :options="students.map((s) => ({ value: s.id, label: `${s.name} (${s.nisn})` }))" />
         <AppSelect v-model="gradeForm.classroom_id" label="Kelas" :options="classrooms.map((c) => ({ value: c.id, label: c.name }))" />
         <AppSelect v-model="gradeForm.subject_id" label="Mata Pelajaran" :options="subjects.map((sub) => ({ value: sub.id, label: sub.name }))" />
-        <AppSelect v-model="gradeForm.assessment_type" label="Jenis Penilaian" :options="[{ value: 'rapor', label: 'Nilai Akhir Rapor' }, { value: 'uas', label: 'UAS / PAS' }, { value: 'uts', label: 'UTS / PTS' }, { value: 'tugas', label: 'Tugas / Harian' }]" />
+        <AppSelect v-model="gradeForm.assessment_type" label="Jenis Penilaian" :options="[{ value: 'rapor', label: 'Nilai Akhir Rapor' }, { value: 'uas', label: 'UAS / PAS' }, { value: 'uts', label: 'UTS / PTS' }, { value: 'kuis', label: 'Kuis Ujian Online' }, { value: 'tugas', label: 'Tugas / Harian' }]" />
         <AppTextField v-model.number="gradeForm.score" type="number" min="0" max="100" label="Skor (0-100) *" required />
         <AppTextArea v-model.trim="gradeForm.teacher_note" label="Catatan Guru" :rows="2" />
         <AppCheckbox v-model="gradeForm.is_finalized" label="Finalisasi nilai rapor (memicu sinkronisasi lisensi jika mode kuota)" />

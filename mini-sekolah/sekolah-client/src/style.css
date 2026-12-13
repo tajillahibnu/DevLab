@@ -3993,6 +3993,10 @@ textarea.his-input {
   justify-content: flex-end;
 }
 
+.widget-drawer-backdrop.is-nested {
+  z-index: 70;
+}
+
 .widget-drawer-panel {
   width: min(100vw, 370px);
   height: 100%;
@@ -4006,6 +4010,10 @@ textarea.his-input {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.widget-drawer-panel.is-wide {
+  width: min(100vw, 460px);
 }
 
 .widget-drawer-head {

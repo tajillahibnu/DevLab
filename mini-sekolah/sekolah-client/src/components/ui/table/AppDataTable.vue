@@ -113,7 +113,7 @@ defineExpose({ toggleExpand, expandAll, collapseAll });
     <slot name="filters" />
 
     <div class="tbl-scroll-box">
-      <table v-if="!computedIsEmpty" class="tbl tbl-desktop">
+      <table v-if="!computedIsEmpty" class="tbl" :class="{ 'tbl-desktop': Boolean($slots.mobile) }">
         <thead v-if="$slots.head">
           <slot name="head" />
         </thead>

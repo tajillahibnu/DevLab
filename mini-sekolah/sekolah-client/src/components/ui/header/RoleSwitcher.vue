@@ -2,19 +2,19 @@
 import type { Component } from 'vue';
 import { computed, ref, watch } from 'vue';
 import {
-  Activity,
+  BookMarked,
+  BookOpen,
+  Briefcase,
   Building2,
   CalendarClock,
   Check,
-  Code2,
   CreditCard,
   Crown,
-  Package,
-  Pill,
+  GraduationCap,
+  HeartHandshake,
   Search,
   Shield,
   ShieldCheck,
-  Stethoscope,
   UserCog,
   Users,
   Wallet,
@@ -70,21 +70,17 @@ const canApply = computed(
 
 const roleIconMap: Record<string, Component> = {
   superadmin: ShieldCheck,
-  owner: Crown,
+  kepala_sekolah: Crown,
+  admin_tu: CalendarClock,
+  guru: GraduationCap,
+  wali_kelas: Users,
+  bk: HeartHandshake,
+  pustakawan_sarpras: BookMarked,
+  bendahara: Wallet,
+  hrd: Briefcase,
   admin: UserCog,
-  admin_rs: UserCog,
-  dokter: Stethoscope,
-  perawat: Activity,
-  farmasi: Pill,
-  apoteker: Pill,
   kasir: CreditCard,
-  billing: CreditCard,
-  finance: Wallet,
-  admisi: CalendarClock,
-  pendaftaran: CalendarClock,
-  inventaris: Package,
-  hris: Users,
-  software: Code2,
+  akademik: BookOpen,
   client: Building2,
 };
 
@@ -117,6 +113,8 @@ watch(
     }
   },
 );
+
+defineExpose({ openModal });
 </script>
 
 <template>
@@ -185,7 +183,7 @@ watch(
               </span>
             </div>
             <p class="role-spotlight-desc">
-              Menu dan kewenangan klinis akan menyesuaikan peran terpilih.
+              Menu dan kewenangan sekolah akan menyesuaikan peran terpilih.
             </p>
           </div>
         </div>

@@ -10,8 +10,6 @@ use Modules\Academic\Models\AcademicYear;
 use Modules\Academic\Models\Classroom;
 use Modules\Academic\Models\ClassSession;
 use Modules\Academic\Models\CounselingNote;
-use Modules\Academic\Models\ExamQuestion;
-use Modules\Academic\Models\OnlineExam;
 use Modules\Academic\Models\Student;
 use Modules\Academic\Models\StudentAssessment;
 use Modules\Academic\Models\Subject;
@@ -195,7 +193,7 @@ class AcademicController extends Controller
             'classroom_id' => ['required', 'exists:classrooms,id'],
             'subject_id' => ['required', 'exists:subjects,id'],
             'teacher_staff_id' => ['nullable', 'integer'],
-            'assessment_type' => ['required', Rule::in(['tugas', 'uts', 'uas', 'praktik', 'rapor'])],
+            'assessment_type' => ['required', Rule::in(['kuis', 'tugas', 'uts', 'uas', 'praktik', 'rapor'])],
             'score' => ['required', 'numeric', 'min:0', 'max:100'],
             'predicate' => ['nullable', 'string', 'max:8'],
             'teacher_note' => ['nullable', 'string', 'max:1000'],
@@ -230,56 +228,5 @@ class AcademicController extends Controller
         $audit->record($request->user(), 'counseling.recorded', 'CounselingNote', $note->id, "Mencatat BK ({$note->category}) untuk {$note->student->name}");
 
         return response()->json(['counseling_note' => $note], 201);
-    }
-
-    public function exams(): JsonResponse
-    {
-        return response()->json([
-            'exams' => OnlineExam::with(['subject', 'classroom', 'questions', 'attempts.student'])
-                ->orderByDesc('id')
-                ->get(),
-        ]);
-    }
-
-    public function storeExam(Request $request, AcademicWorkflowService $workflow): JsonResponse
-    {
-        $data = $request->validate([
-            'exam_code' => ['required', 'string', 'max:32', 'unique:online_exams,exam_code'],
-            'title' => ['required', 'string', 'max:160'],
-            'subject_id' => ['required', 'exists:subjects,id'],
-            'classroom_id' => ['nullable', 'exists:classrooms,id'],
-            'duration_minutes' => ['required', 'integer', 'min:5', 'max:300'],
-            'token_code' => ['required', 'string', 'max:24'],
-            'notes' => ['nullable', 'string', 'max:500'],
-        ]);
-
-        $data['academic_year_id'] = $workflow->activeYear()->id;
-        $data['token_code'] = strtoupper(trim($data['token_code']));
-
-        $exam = OnlineExam::create($data)->load(['subject', 'classroom', 'questions']);
-
-        return response()->json(['exam' => $exam], 201);
-    }
-
-    public function storeExamQuestion(Request $request, OnlineExam $exam): JsonResponse
-    {
-        $data = $request->validate([
-            'question_text' => ['required', 'string'],
-            'option_a' => ['required', 'string', 'max:500'],
-            'option_b' => ['required', 'string', 'max:500'],
-            'option_c' => ['required', 'string', 'max:500'],
-            'option_d' => ['required', 'string', 'max:500'],
-            'correct_option' => ['required', Rule::in(['A', 'B', 'C', 'D'])],
-            'points' => ['sometimes', 'integer', 'min:1', 'max:100'],
-        ]);
-
-        $nextOrder = ($exam->questions()->max('order_num') ?? 0) + 1;
-        $question = ExamQuestion::create([
-            'online_exam_id' => $exam->id,
-            'order_num' => $nextOrder,
-            ...$data,
-        ]);
-
-        return response()->json(['question' => $question], 201);
     }
 }

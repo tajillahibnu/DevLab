@@ -187,6 +187,15 @@ class RbacSyncService
             $user->roles()->attach($role->id, ['is_primary' => ! $hasAny]);
         }
 
+        if ($user->role === SchoolRbac::ROLE_SUPERADMIN) {
+            $allRoles = Role::where('is_active', true)->pluck('id');
+            foreach ($allRoles as $rid) {
+                if (! $user->roles()->where('roles.id', $rid)->exists()) {
+                    $user->roles()->attach($rid, ['is_primary' => ((int) $rid === (int) $role->id)]);
+                }
+            }
+        }
+
         if (! $user->active_role_id) {
             $user->forceFill(['active_role_id' => $role->id])->saveQuietly();
         }
@@ -227,6 +236,28 @@ class RbacSyncService
             ->orderByDesc('role_user.is_primary')
             ->orderBy('roles.id')
             ->get();
+
+        $isSuperadmin = $user->role === SchoolRbac::ROLE_SUPERADMIN
+            || $assigned->contains(fn (Role $r) => $r->slug === SchoolRbac::ROLE_SUPERADMIN);
+
+        if ($isSuperadmin) {
+            $primaryId = $assigned->firstWhere('pivot.is_primary', true)?->id
+                ?? Role::where('slug', SchoolRbac::ROLE_SUPERADMIN)->value('id');
+
+            return Role::query()
+                ->where('is_active', true)
+                ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [(int) ($primaryId ?? 0)])
+                ->orderBy('id')
+                ->get()
+                ->map(fn (Role $r) => [
+                    'id' => $r->id,
+                    'name' => $r->name,
+                    'slug' => $r->slug,
+                    'is_primary' => ((int) $r->id === (int) ($primaryId ?? 0)),
+                ])
+                ->values()
+                ->all();
+        }
 
         if ($assigned->isEmpty() && $user->role) {
             $fallback = Role::where('slug', $user->role)->where('is_active', true)->first();

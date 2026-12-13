@@ -4,8 +4,8 @@ return [
     'key' => 'academic',
     'name' => 'Kesiswaan & Akademik',
     'required_tables' => ['students', 'classrooms', 'student_assessments'],
-    'component_keys' => ['siswa', 'akademik', 'layanan'],
-    'icons' => ['GraduationCap', 'BookOpen', 'Activity'],
+    'component_keys' => ['siswa', 'akademik', 'ujian', 'layanan'],
+    'icons' => ['GraduationCap', 'BookOpen', 'ScrollText', 'Activity'],
     'categories' => [
         'akademik' => [
             'label' => 'Akademik & Kesiswaan',
@@ -36,6 +36,17 @@ return [
             'order_num' => 20,
             'component_key' => 'akademik',
             'roles' => ['superadmin', 'kepala_sekolah', 'admin_tu', 'guru', 'wali_kelas', 'bk'],
+        ],
+        [
+            'label' => 'Ujian Online & Bank Soal',
+            'subtitle' => 'Paket ujian SD, bank soal, koreksi esai & hasil',
+            'icon' => 'ScrollText',
+            'tone' => 'yellow',
+            'to' => '/ujian',
+            'category' => 'akademik',
+            'order_num' => 25,
+            'component_key' => 'ujian',
+            'roles' => ['superadmin', 'kepala_sekolah', 'admin_tu', 'guru', 'wali_kelas'],
         ],
         [
             'label' => 'Layanan Surat & Eskul',

@@ -4,10 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Modules\Academic\Models\AcademicYear;
 use Modules\Academic\Models\Classroom;
-use Modules\Academic\Models\ExamQuestion;
+use Modules\Academic\Models\ExamQuestionItem;
 use Modules\Academic\Models\OnlineExam;
+use Modules\Academic\Models\QuestionBank;
 use Modules\Academic\Models\Student;
 use Modules\Academic\Models\StudentAssessment;
 use Modules\Academic\Models\Subject;
@@ -216,73 +219,288 @@ class SekolahClientFoundationTest extends TestCase
             'slot_time' => '10:00',
         ])->assertCreated()->assertJsonPath('reservation.status', 'booked');
 
-        // Online exam setup & student login -> answer -> submit
-        $exam = OnlineExam::create([
-            'exam_code' => 'UJN-MTK',
-            'title' => 'UAS Matematika',
+        // Online exam setup with reusable Bank Soal -> student login (NISN & Nilai Umum) -> answer -> submit -> leaderboard
+        $guru = User::factory()->create(['role' => SchoolRbac::ROLE_GURU]);
+        $this->actingAs($guru);
+
+        $qb1 = QuestionBank::create([
+            'question_code' => 'QB-MTK-1',
+            'subject_id' => $subject->id,
+            'target_level' => 'sd',
+            'question_type' => 'pilihan_ganda',
+            'question_text' => '2 + 3 = ?',
+            'payload' => ['options' => ['A' => '4', 'B' => '5', 'C' => '6', 'D' => '7']],
+            'answer_key' => ['correct_option' => 'B'],
+            'default_points' => 50,
+            'default_seconds' => 30,
+        ]);
+        $qb2 = QuestionBank::create([
+            'question_code' => 'QB-MTK-2',
+            'subject_id' => $subject->id,
+            'target_level' => 'sd',
+            'question_type' => 'benar_salah',
+            'question_text' => '10 - 4 = 6 adalah benar.',
+            'payload' => [],
+            'answer_key' => ['correct_tf' => 'Benar'],
+            'default_points' => 25,
+            'default_seconds' => 30,
+        ]);
+        $qb3 = QuestionBank::create([
+            'question_code' => 'QB-MTK-3',
+            'subject_id' => $subject->id,
+            'target_level' => 'sd',
+            'question_type' => 'uraian',
+            'question_text' => 'Jelaskan cara menghitung 2 + 3!',
+            'payload' => ['rubric_guide' => '2 ditambah 3 sama dengan 5'],
+            'answer_key' => [],
+            'default_points' => 25,
+            'default_seconds' => 90,
+        ]);
+
+        // Exam 1: per_exam (kuis), scores hidden during exam, linked NISN syncs to assessment_type = kuis after essay graded
+        $examPerExam = OnlineExam::create([
+            'exam_code' => 'UJN-MTK-SD',
+            'title' => 'Kuis Matematika',
+            'target_level' => 'sd',
             'subject_id' => $subject->id,
             'classroom_id' => $classroom->id,
             'academic_year_id' => $year->id,
+            'assessment_type' => 'kuis',
+            'timing_mode' => 'per_exam',
             'duration_minutes' => 30,
+            'shuffle_questions' => false,
+            'shuffle_options' => false,
+            'allow_anonymous_nisn' => true,
             'token_code' => 'MTK99',
             'is_active' => true,
         ]);
 
-        $q1 = ExamQuestion::create([
-            'online_exam_id' => $exam->id,
-            'order_num' => 1,
-            'question_text' => '2 + 3 = ?',
-            'option_a' => '4',
-            'option_b' => '5',
-            'option_c' => '6',
-            'option_d' => '7',
-            'correct_option' => 'B',
-            'points' => 50,
-        ]);
-        $q2 = ExamQuestion::create([
-            'online_exam_id' => $exam->id,
-            'order_num' => 2,
-            'question_text' => '10 - 4 = ?',
-            'option_a' => '6',
-            'option_b' => '5',
-            'option_c' => '4',
-            'option_d' => '3',
-            'correct_option' => 'A',
-            'points' => 50,
-        ]);
+        $it1 = ExamQuestionItem::create(['online_exam_id' => $examPerExam->id, 'question_id' => $qb1->id, 'order_num' => 1, 'points' => 50]);
+        $it2 = ExamQuestionItem::create(['online_exam_id' => $examPerExam->id, 'question_id' => $qb2->id, 'order_num' => 2, 'points' => 25]);
+        $it3 = ExamQuestionItem::create(['online_exam_id' => $examPerExam->id, 'question_id' => $qb3->id, 'order_num' => 3, 'points' => 25]);
+
+        // Equalize points across 3 items sums strictly to 100 (34, 33, 33) then restore for subsequent score math
+        $eqRes = $this->actingAs($guru)
+            ->postJson("/api/academic/exams/{$examPerExam->id}/equalize-points")
+            ->assertOk();
+        $this->assertSame(100, collect($eqRes->json('items'))->sum('points'));
+        $it1->refresh()->update(['points' => 50]);
+        $it2->refresh()->update(['points' => 25]);
+        $it3->refresh()->update(['points' => 25]);
 
         // Wrong token rejected
         $this->postJson('/api/public/exams/login', [
-            'identifier' => '0091122334',
-            'birth_date' => '2010-03-15',
+            'student_name' => 'Siti Pelajar',
+            'nisn' => '0091122334',
             'token_code' => 'SALAH',
         ])->assertStatus(422)->assertJsonValidationErrors('token_code');
 
-        // Valid login returns attempt and hides correct_option
+        // Valid login with NISN hides answer_key and hides score on per_exam
         $loginRes = $this->postJson('/api/public/exams/login', [
-            'identifier' => '0091122334',
-            'birth_date' => '2010-03-15',
+            'student_name' => 'Siti Pelajar',
+            'nisn' => '0091122334',
             'token_code' => 'MTK99',
         ])->assertOk()
             ->assertJsonPath('student.name', 'Siti Pelajar')
-            ->assertJsonCount(2, 'exam.questions');
+            ->assertJsonPath('student.storage_mode', 'relasi_nisn')
+            ->assertJsonPath('revealed_score', null)
+            ->assertJsonCount(3, 'exam.questions');
 
-        $this->assertArrayNotHasKey('correct_option', $loginRes->json('exam.questions.0'));
+        $this->assertArrayNotHasKey('answer_key', $loginRes->json('exam.questions.0'));
         $attemptCode = $loginRes->json('attempt.attempt_code');
+        $attemptId = $loginRes->json('attempt.id');
 
         $this->postJson("/api/public/exams/attempts/{$attemptCode}/answer", [
-            'question_id' => $q1->id,
-            'selected_option' => 'B',
+            'item_id' => $it1->id,
+            'answer_payload' => ['choice' => 'B'],
         ])->assertOk();
 
         $this->postJson("/api/public/exams/attempts/{$attemptCode}/submit", [
-            'answers' => [$q2->id => 'A'],
+            'answers' => [
+                $it2->id => ['tf' => 'Benar'],
+                $it3->id => ['essay' => '2 + 3 = 5'],
+            ],
         ])->assertOk()
-            ->assertJsonPath('attempt.status', 'submitted')
-            ->assertJsonPath('attempt.correct_count', 2)
-            ->assertJsonPath('passed', true);
+            ->assertJsonPath('attempt.status', 'pending_review')
+            ->assertJsonPath('attempt.objective_score', '100.00')
+            ->assertJsonPath('attempt.essay_pending_count', 1);
 
-        $this->assertSame(100.0, (float) StudentAssessment::where('student_id', $student->id)->value('score'));
+        // Anonymous attempt (no NISN -> Nilai Umum) also allowed & appears on leaderboard
+        $guestLogin = $this->postJson('/api/public/exams/login', [
+            'student_name' => 'Tamu SD',
+            'token_code' => 'MTK99',
+        ])->assertOk()->assertJsonPath('student.storage_mode', 'nilai_umum');
+
+        $guestCode = $guestLogin->json('attempt.attempt_code');
+        $guestSubmit = $this->postJson("/api/public/exams/attempts/{$guestCode}/submit", [
+            'answers' => [$it1->id => ['choice' => 'A']],
+        ])->assertOk()
+            ->assertJsonPath('leaderboard.total_participants', 2);
+
+        $this->assertSame('Siti Pelajar', $guestSubmit->json('leaderboard.top.0.participant_name'));
+
+        // Guru grades Siti's essay -> status becomes submitted & syncs to StudentAssessment('kuis')
+        $essayAnswerId = $loginRes->json('exam.questions.2.attempt_answer_id');
+        $this->actingAs($guru)
+            ->postJson("/api/academic/exam-attempts/{$attemptId}/grade-essays", [
+                'grades' => [
+                    ['attempt_answer_id' => $essayAnswerId, 'teacher_score' => 25, 'teacher_comment' => 'Bagus!'],
+                ],
+            ])->assertOk()
+            ->assertJsonPath('attempt.status', 'submitted')
+            ->assertJsonPath('attempt.score', '100.00');
+
+        $this->assertSame(
+            100.0,
+            (float) StudentAssessment::where('student_id', $student->id)
+                ->where('assessment_type', 'kuis')
+                ->value('score')
+        );
+
+        // Item analysis aggregates canonical correct/wrong & option distribution for classroom review
+        $this->actingAs($guru)
+            ->getJson("/api/academic/exams/{$examPerExam->id}/analysis")
+            ->assertOk()
+            ->assertJsonPath('summary.total_finished_attempts', 2)
+            ->assertJsonPath('items.0.correct_count', 1)
+            ->assertJsonPath('items.0.wrong_count', 1)
+            ->assertJsonPath('items.0.option_distribution.B', 1)
+            ->assertJsonPath('items.0.option_distribution.A', 1);
+
+        // Exam 2: strict per_question mode reusing $qb1 & $qb2 with question_seconds_override
+        $examPerQ = OnlineExam::create([
+            'exam_code' => 'UJN-PERQ-SD',
+            'title' => 'UTS Per Soal',
+            'target_level' => 'sd',
+            'subject_id' => $subject->id,
+            'classroom_id' => $classroom->id,
+            'academic_year_id' => $year->id,
+            'assessment_type' => 'uts',
+            'timing_mode' => 'per_question',
+            'duration_minutes' => 5,
+            'default_question_seconds' => 30,
+            'allow_anonymous_nisn' => true,
+            'token_code' => 'UTS55',
+            'is_active' => true,
+        ]);
+        $pq1 = ExamQuestionItem::create(['online_exam_id' => $examPerQ->id, 'question_id' => $qb1->id, 'order_num' => 1, 'points' => 50, 'question_seconds_override' => 60]);
+        $pq2 = ExamQuestionItem::create(['online_exam_id' => $examPerQ->id, 'question_id' => $qb2->id, 'order_num' => 2, 'points' => 50]);
+
+        $pqLogin = $this->postJson('/api/public/exams/login', [
+            'student_name' => 'Budi PerSoal',
+            'token_code' => 'UTS55',
+        ])->assertOk()
+            ->assertJsonPath('revealed_score', 0)
+            ->assertJsonPath('exam.questions.0.effective_seconds', 60);
+
+        $pqCode = $pqLogin->json('attempt.attempt_code');
+        $this->postJson("/api/public/exams/attempts/{$pqCode}/answer", [
+            'item_id' => $pq1->id,
+            'answer_payload' => ['choice' => 'B'],
+        ])->assertOk();
+
+        // Advance locks q1 and reveals cumulative score of completed questions (50/100)
+        $this->postJson("/api/public/exams/attempts/{$pqCode}/advance", ['expired' => false])
+            ->assertOk()
+            ->assertJsonPath('attempt.current_question_order', 2)
+            ->assertJsonPath('revealed_score', 50);
+
+        // Trying to re-edit locked question 1 is rejected
+        $this->postJson("/api/public/exams/attempts/{$pqCode}/answer", [
+            'item_id' => $pq1->id,
+            'answer_payload' => ['choice' => 'A'],
+        ])->assertStatus(422);
+
+        $this->postJson("/api/public/exams/attempts/{$pqCode}/answer", [
+            'item_id' => $pq2->id,
+            'answer_payload' => ['tf' => 'Benar'],
+        ])->assertOk();
+
+        // Advance from last question finalizes & reaches 100.00 + leaderboard
+        $this->postJson("/api/public/exams/attempts/{$pqCode}/advance", ['expired' => false])
+            ->assertOk()
+            ->assertJsonPath('attempt.status', 'submitted')
+            ->assertJsonPath('attempt.score', '100.00');
+
+        // Editing $qb1 after attempts exist forks a new Bank Soal revision instead of mutating attempt history
+        $this->actingAs($guru)
+            ->patchJson("/api/academic/question-bank/{$qb1->id}", [
+                'question_type' => 'pilihan_ganda',
+                'question_text' => '2 + 4 = ?',
+                'payload' => ['options' => ['A' => '5', 'B' => '6', 'C' => '7', 'D' => '8']],
+                'answer_key' => ['correct_option' => 'B'],
+            ])->assertOk()
+            ->assertJsonPath('forked', true);
+
+        // Inline Card Builder atomic sync: keeps existing $qb2, adds brand-new inline short-answer card, drops unused items
+        $syncRes = $this->actingAs($guru)
+            ->putJson("/api/academic/exams/{$examPerExam->id}/builder-sync", [
+                'items' => [
+                    [
+                        'item_id' => $it2->id,
+                        'question_id' => $qb2->id,
+                        'question_type' => 'benar_salah',
+                        'question_text' => $qb2->question_text,
+                        'payload' => [],
+                        'answer_key' => ['correct_tf' => 'Benar'],
+                        'points' => 40,
+                        'question_seconds_override' => 30,
+                    ],
+                    [
+                        'item_id' => null,
+                        'question_id' => null,
+                        'question_type' => 'jawaban_singkat',
+                        'question_text' => 'Keliling persegi 36 cm, berapa cm sisinya?',
+                        'payload' => ['unit_suffix' => 'cm'],
+                        'answer_key' => ['accepted_answers' => ['9']],
+                        'points' => 60,
+                        'question_seconds_override' => 45,
+                    ],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonCount(2, 'exam.items')
+            ->assertJsonPath('exam.items.0.question.answer_key.correct_tf', 'Benar')
+            ->assertJsonPath('exam.items.1.question.answer_key.accepted_answers.0', '9');
+
+        $this->assertSame(100, collect($syncRes->json('exam.items'))->sum('points'));
+
+        // Admin exams endpoint includes answer_key on items for inline editor
+        $adminExamsRes = $this->actingAs($guru)
+            ->getJson('/api/academic/exams')
+            ->assertOk();
+        $syncedExamPayload = collect($adminExamsRes->json('exams'))->firstWhere('id', $examPerExam->id);
+        $this->assertSame('Benar', $syncedExamPayload['items'][0]['question']['answer_key']['correct_tf']);
+
+        // Rich Editor image upload + public serve & stimulus without stimulus_title
+        Storage::fake('public');
+        $uploadRes = $this->actingAs($guru)
+            ->post('/api/academic/question-media', [
+                'image' => UploadedFile::fake()->image('apel.png', 200, 120),
+            ])
+            ->assertCreated();
+        $mediaUrl = $uploadRes->json('url');
+        $this->assertStringStartsWith('/api/public/question-media/', $mediaUrl);
+        $this->get($mediaUrl)->assertOk();
+
+        $this->actingAs($guru)
+            ->putJson("/api/academic/exams/{$examPerExam->id}/builder-sync", [
+                'items' => [
+                    [
+                        'item_id' => null,
+                        'question_id' => null,
+                        'question_type' => 'benar_salah_stimulus',
+                        'stimulus_title' => null,
+                        'stimulus_story' => "<p>Perhatikan gambar berikut:</p><img src=\"{$mediaUrl}\" alt=\"apel\">",
+                        'question_text' => '<p>Tentukan benar atau salah:</p>',
+                        'payload' => ['stimulus_items' => [['id' => 's1', 'statement' => 'Ada apel di gambar.']]],
+                        'answer_key' => ['stimulus_answers' => ['s1' => 'Benar']],
+                        'points' => 100,
+                    ],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('exam.items.0.question.stimulus_title', null);
     }
 
     /**

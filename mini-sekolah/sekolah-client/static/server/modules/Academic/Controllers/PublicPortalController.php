@@ -12,12 +12,11 @@ use Illuminate\Validation\ValidationException;
 use Modules\Academic\Models\AcademicYear;
 use Modules\Academic\Models\Classroom;
 use Modules\Academic\Models\ExamAttempt;
-use Modules\Academic\Models\ExamQuestion;
 use Modules\Academic\Models\OnlineExam;
 use Modules\Academic\Models\SchoolServiceCatalog;
 use Modules\Academic\Models\Student;
-use Modules\Academic\Models\StudentAssessment;
 use Modules\Academic\Models\Subject;
+use Modules\Academic\Services\ExamService;
 use Modules\Hris\Models\Room;
 use Modules\Hris\Models\StaffProfile;
 use Modules\Hris\Models\Unit;
@@ -110,10 +109,24 @@ class PublicPortalController extends Controller
     {
         $setting = $licenseService->currentSetting();
         $exams = OnlineExam::with(['subject:id,code,name,kkm_score', 'classroom:id,code,name'])
-            ->withCount('questions')
+            ->withCount('items')
             ->where('is_active', true)
             ->orderByDesc('id')
-            ->get(['id', 'exam_code', 'title', 'subject_id', 'classroom_id', 'duration_minutes', 'notes']);
+            ->get([
+                'id',
+                'exam_code',
+                'title',
+                'target_level',
+                'grade_label',
+                'subject_id',
+                'classroom_id',
+                'assessment_type',
+                'timing_mode',
+                'duration_minutes',
+                'default_question_seconds',
+                'token_code',
+                'notes',
+            ]);
 
         return response()->json([
             'school' => [
@@ -124,34 +137,49 @@ class PublicPortalController extends Controller
         ]);
     }
 
-    public function examLogin(Request $request): JsonResponse
+    public function examLookup(Request $request): JsonResponse
+    {
+        $token = Str::upper(trim((string) $request->query('token', '')));
+        if ($token === '') {
+            return response()->json(['exam' => null]);
+        }
+
+        $exam = OnlineExam::with(['subject:id,code,name,kkm_score', 'classroom:id,code,name'])
+            ->withCount('items')
+            ->where('is_active', true)
+            ->whereRaw('UPPER(token_code) = ?', [$token])
+            ->first([
+                'id',
+                'exam_code',
+                'title',
+                'target_level',
+                'grade_label',
+                'subject_id',
+                'classroom_id',
+                'assessment_type',
+                'timing_mode',
+                'duration_minutes',
+                'default_question_seconds',
+                'allow_anonymous_nisn',
+                'token_code',
+            ]);
+
+        return response()->json(['exam' => $exam]);
+    }
+
+    public function examLogin(Request $request, ExamService $examService): JsonResponse
     {
         $data = $request->validate([
-            'identifier' => ['required', 'string', 'max:32'],
-            'birth_date' => ['required', 'date'],
             'token_code' => ['required', 'string', 'max:24'],
+            'student_name' => ['required_without:identifier', 'nullable', 'string', 'max:160'],
+            'nisn' => ['nullable', 'string', 'max:32'],
+            // Backward-compatible fields for SMP / identity-based login
+            'identifier' => ['nullable', 'string', 'max:32'],
+            'birth_date' => ['nullable', 'date'],
         ]);
 
-        $id = trim($data['identifier']);
-        $student = Student::with('enrollments.classroom')
-            ->where('status', 'active')
-            ->where(fn ($q) => $q->where('nisn', $id)->orWhere('nis', $id))
-            ->first();
-
-        if (! $student) {
-            throw ValidationException::withMessages([
-                'identifier' => ['NISN atau NIS siswa tidak ditemukan atau tidak aktif.'],
-            ]);
-        }
-
-        if ($student->birth_date && $student->birth_date->format('Y-m-d') !== $data['birth_date']) {
-            throw ValidationException::withMessages([
-                'birth_date' => ['Tanggal lahir tidak cocok dengan data siswa.'],
-            ]);
-        }
-
         $token = Str::upper(trim($data['token_code']));
-        $exam = OnlineExam::with(['subject', 'classroom', 'questions'])
+        $exam = OnlineExam::with(['subject', 'classroom', 'items.question'])
             ->where('is_active', true)
             ->whereRaw('UPPER(token_code) = ?', [$token])
             ->first();
@@ -162,159 +190,88 @@ class PublicPortalController extends Controller
             ]);
         }
 
-        if ($exam->questions->isEmpty()) {
+        if ($exam->items->isEmpty()) {
             throw ValidationException::withMessages([
                 'token_code' => ['Ujian ini belum memiliki butir soal.'],
             ]);
         }
 
-        $attempt = ExamAttempt::firstOrCreate(
-            ['online_exam_id' => $exam->id, 'student_id' => $student->id],
-            [
-                'attempt_code' => 'EXM-' . now()->format('Ymd') . '-' . Str::upper(Str::random(6)),
-                'started_at' => now(),
-                'answers' => [],
-                'total_questions' => $exam->questions->count(),
-                'status' => 'in_progress',
-            ]
-        );
+        $nisnInput = trim((string) ($data['nisn'] ?? $data['identifier'] ?? ''));
+        $student = null;
 
-        $elapsedSeconds = max(0, (int) now()->diffInSeconds($attempt->started_at, true));
-        $totalSeconds = ((int) $exam->duration_minutes) * 60;
-        $remainingSeconds = max(0, $totalSeconds - $elapsedSeconds);
+        if ($nisnInput !== '') {
+            $student = Student::with('enrollments.classroom')
+                ->where('status', 'active')
+                ->where(fn ($q) => $q->where('nisn', $nisnInput)->orWhere('nis', $nisnInput))
+                ->first();
 
-        return response()->json([
-            'attempt' => $attempt,
-            'remaining_seconds' => $attempt->status === 'submitted' ? 0 : $remainingSeconds,
-            'student' => [
-                'id' => $student->id,
-                'nisn' => $student->nisn,
-                'nis' => $student->nis,
-                'name' => $student->name,
-                'classroom' => $student->enrollments->first()?->classroom?->name ?? "Tingkat {$student->grade_level}",
-            ],
-            'exam' => [
-                'id' => $exam->id,
-                'exam_code' => $exam->exam_code,
-                'title' => $exam->title,
-                'duration_minutes' => $exam->duration_minutes,
-                'subject' => $exam->subject,
-                'classroom' => $exam->classroom,
-                'notes' => $exam->notes,
-                'questions' => $exam->questions->map(fn (ExamQuestion $q) => [
-                    'id' => $q->id,
-                    'order_num' => $q->order_num,
-                    'question_text' => $q->question_text,
-                    'option_a' => $q->option_a,
-                    'option_b' => $q->option_b,
-                    'option_c' => $q->option_c,
-                    'option_d' => $q->option_d,
-                    'points' => $q->points,
-                ])->values(),
-            ],
-        ]);
+            if (! $student) {
+                throw ValidationException::withMessages([
+                    'nisn' => ['NISN tidak ditemukan di data siswa aktif. Periksa kembali atau kosongkan NISN.'],
+                ]);
+            }
+
+            if (! empty($data['birth_date']) && $student->birth_date && $student->birth_date->format('Y-m-d') !== $data['birth_date']) {
+                throw ValidationException::withMessages([
+                    'birth_date' => ['Tanggal lahir tidak cocok dengan data siswa.'],
+                ]);
+            }
+        } elseif (! $exam->allow_anonymous_nisn) {
+            throw ValidationException::withMessages([
+                'nisn' => ['Ujian ini mewajibkan pengisian NISN atau NIS siswa.'],
+            ]);
+        }
+
+        $participantName = trim((string) ($data['student_name'] ?? $student?->name ?? ''));
+        if ($participantName === '') {
+            throw ValidationException::withMessages([
+                'student_name' => ['Nama siswa wajib diisi.'],
+            ]);
+        }
+
+        return response()->json($examService->startOrResumeAttempt($exam, $student, $participantName, $nisnInput ?: null));
     }
 
-    public function saveExamAnswer(Request $request, string $attemptCode): JsonResponse
+    public function saveExamAnswer(Request $request, string $attemptCode, ExamService $examService): JsonResponse
     {
         $data = $request->validate([
-            'question_id' => ['required', 'integer'],
-            'selected_option' => ['required', Rule::in(['A', 'B', 'C', 'D'])],
+            'item_id' => ['required', 'integer'],
+            'answer_payload' => ['required', 'array'],
         ]);
 
         $attempt = ExamAttempt::where('attempt_code', $attemptCode)->firstOrFail();
-        if ($attempt->status === 'submitted') {
-            throw ValidationException::withMessages(['status' => ['Ujian sudah dikumpulkan dan tidak dapat diubah.']]);
-        }
 
-        $answers = $attempt->answers ?? [];
-        $answers[(string) $data['question_id']] = $data['selected_option'];
-        $attempt->update(['answers' => $answers]);
-
-        return response()->json([
-            'attempt_code' => $attempt->attempt_code,
-            'answers' => $attempt->fresh()->answers,
-        ]);
+        return response()->json($examService->saveAnswer($attempt, (int) $data['item_id'], $data['answer_payload']));
     }
 
-    public function submitExam(Request $request, string $attemptCode): JsonResponse
+    public function advanceExamQuestion(Request $request, string $attemptCode, ExamService $examService): JsonResponse
+    {
+        $data = $request->validate([
+            'expired' => ['sometimes', 'boolean'],
+        ]);
+
+        $attempt = ExamAttempt::where('attempt_code', $attemptCode)->firstOrFail();
+
+        return response()->json($examService->advanceQuestion($attempt, (bool) ($data['expired'] ?? false)));
+    }
+
+    public function submitExam(Request $request, string $attemptCode, ExamService $examService): JsonResponse
     {
         $data = $request->validate([
             'answers' => ['nullable', 'array'],
         ]);
 
-        $attempt = DB::transaction(function () use ($attemptCode, $data): ExamAttempt {
-            /** @var ExamAttempt $locked */
-            $locked = ExamAttempt::with('exam.questions')->where('attempt_code', $attemptCode)->lockForUpdate()->firstOrFail();
+        $attempt = ExamAttempt::where('attempt_code', $attemptCode)->firstOrFail();
 
-            if ($locked->status === 'submitted') {
-                return $locked;
-            }
+        return response()->json($examService->finalizeAttempt($attempt, $data['answers'] ?? null));
+    }
 
-            $mergedAnswers = $locked->answers ?? [];
-            if (! empty($data['answers']) && is_array($data['answers'])) {
-                foreach ($data['answers'] as $qId => $opt) {
-                    if (in_array($opt, ['A', 'B', 'C', 'D'], true)) {
-                        $mergedAnswers[(string) $qId] = $opt;
-                    }
-                }
-            }
-
-            $questions = $locked->exam->questions;
-            $totalPoints = 0;
-            $earnedPoints = 0;
-            $correctCount = 0;
-
-            foreach ($questions as $q) {
-                $pts = max(1, (int) $q->points);
-                $totalPoints += $pts;
-                $chosen = $mergedAnswers[(string) $q->id] ?? null;
-                if ($chosen !== null && strtoupper((string) $chosen) === strtoupper((string) $q->correct_option)) {
-                    $earnedPoints += $pts;
-                    $correctCount++;
-                }
-            }
-
-            $finalScore = $totalPoints > 0 ? round(($earnedPoints / $totalPoints) * 100, 2) : 0;
-
-            $locked->update([
-                'answers' => $mergedAnswers,
-                'correct_count' => $correctCount,
-                'total_questions' => $questions->count(),
-                'score' => $finalScore,
-                'submitted_at' => now(),
-                'status' => 'submitted',
-            ]);
-
-            // Sync exam score into Academic StudentAssessment ('uas') if classroom is configured
-            $exam = $locked->exam;
-            if ($exam->classroom_id) {
-                $predicate = $finalScore >= 90 ? 'A' : ($finalScore >= 80 ? 'B' : ($finalScore >= 70 ? 'C' : 'D'));
-                StudentAssessment::updateOrCreate(
-                    [
-                        'student_id' => $locked->student_id,
-                        'classroom_id' => $exam->classroom_id,
-                        'subject_id' => $exam->subject_id,
-                        'academic_year_id' => $exam->academic_year_id,
-                        'assessment_type' => 'uas',
-                    ],
-                    [
-                        'assessment_code' => $locked->attempt_code,
-                        'score' => $finalScore,
-                        'predicate' => $predicate,
-                        'teacher_note' => "Nilai otomatis Ujian Online ({$exam->exam_code})",
-                        'is_finalized' => false,
-                    ]
-                );
-            }
-
-            return $locked->fresh(['exam.subject', 'student']);
-        });
+    public function examLeaderboard(string $attemptCode, ExamService $examService): JsonResponse
+    {
+        $attempt = ExamAttempt::with('exam')->where('attempt_code', $attemptCode)->firstOrFail();
 
         return response()->json([
-            'attempt' => $attempt,
-            'kkm_score' => $attempt->exam?->subject?->kkm_score ?? 75,
-            'passed' => ((float) $attempt->score) >= ($attempt->exam?->subject?->kkm_score ?? 75),
+            'leaderboard' => $examService->buildLeaderboard($attempt->exam, $attempt->attempt_code),
         ]);
     }
 }

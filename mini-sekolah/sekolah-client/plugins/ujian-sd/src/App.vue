@@ -1,16 +1,47 @@
 <script setup lang="ts">
-import { computed, onUnmounted, reactive, ref } from 'vue';
+import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import loginHeroImg from './assets/sd-login-hero.jpg';
-import {
-  DUMMY_SD_EXAMS,
-  type SdExamPackage,
-  type SdOptionKey,
-  type SdQuestion,
-  type SdQuestionType,
-  type SdTfValue,
-} from './data/dummySdExams';
+import type { SdOptionKey, SdQuestionType, SdTfValue } from './data/dummySdExams';
+import { sanitizeRichHtml } from '../../../src/lib/richHtml';
 
 type Phase = 'login' | 'exam' | 'result';
+type TimingMode = 'per_exam' | 'per_question';
+
+interface LiveQuestion {
+  attempt_answer_id: number;
+  item_id: number;
+  question_id: number;
+  display_order: number;
+  question_type: SdQuestionType;
+  illustration_key?: 'apples' | 'clock' | 'shapes' | 'plant' | 'coins' | null;
+  stimulus_title?: string | null;
+  stimulus_story?: string | null;
+  question_text: string;
+  options?: Record<SdOptionKey, string> | null;
+  stimulus_items?: Array<{ id: string; statement: string }> | null;
+  unit_suffix?: string | null;
+  placeholder?: string | null;
+  points: number;
+  effective_seconds?: number | null;
+  is_locked: boolean;
+  answer_payload?: SdAnswerEntry | null;
+}
+
+interface LiveExam {
+  id: number;
+  exam_code: string;
+  title: string;
+  target_level: string;
+  grade_label?: string | null;
+  assessment_type: string;
+  timing_mode: TimingMode;
+  duration_minutes: number;
+  default_question_seconds?: number | null;
+  shuffle_questions: boolean;
+  shuffle_options: boolean;
+  subject?: { name: string; kkm_score?: number };
+  questions: LiveQuestion[];
+}
 
 interface SdAnswerEntry {
   choice?: SdOptionKey;
@@ -20,17 +51,22 @@ interface SdAnswerEntry {
   essay?: string;
 }
 
-interface SdAttemptSummary {
-  studentName: string;
-  nisn: string | null;
-  storageMode: 'relasi_nisn' | 'nilai_umum';
-  token: string;
-  subject: string;
-  gradeLabel: string;
+interface LeaderboardEntry {
+  rank: number;
+  attempt_code: string;
+  participant_name: string;
+  storage_mode: 'relasi_nisn' | 'nilai_umum';
   score: number;
-  correct: number;
-  total: number;
-  savedAt: string;
+  duration_seconds: number;
+  status: string;
+  has_pending_essay: boolean;
+  is_self: boolean;
+}
+
+interface LeaderboardData {
+  total_participants: number;
+  top: LeaderboardEntry[];
+  self: LeaderboardEntry | null;
 }
 
 const phase = ref<Phase>('login');
@@ -41,19 +77,387 @@ const form = reactive({
   token: 'MTKSD',
 });
 
+const sampleTokens = ['MTKSD', 'BINSD', 'IPASD'];
+const matchedExamMeta = ref<any | null>(null);
+const loginLoading = ref(false);
+const busyNav = ref(false);
 const loginError = ref('');
-const activeExam = ref<SdExamPackage | null>(null);
+
+const attempt = ref<any | null>(null);
+const activeExam = ref<LiveExam | null>(null);
 const answers = ref<Record<number, SdAnswerEntry>>({});
 const checkLater = ref<Record<number, boolean>>({});
 const currentIdx = ref(0);
-const remainingSeconds = ref(0);
-const questionRemaining = ref<Record<number, number>>({});
+const examRemainingSeconds = ref(0);
+const questionRemainingSeconds = ref(0);
+const revealedScore = ref<number | null>(null);
+
 const showQuestionMap = ref(false);
 const showFinishModal = ref(false);
 const showAnswers = ref(false);
-const lastAttempt = ref<SdAttemptSummary | null>(null);
+
+const resultAttempt = ref<any | null>(null);
+const resultLeaderboard = ref<LeaderboardData | null>(null);
+const reviewItems = ref<any[]>([]);
 
 let timer: number | undefined;
+let lookupDebounce: number | undefined;
+
+const normalizedToken = computed(() => form.token.trim().toUpperCase());
+const normalizedNisn = computed(() => form.nisn.trim());
+const isLinkedNisn = computed(() => normalizedNisn.value.length > 0);
+
+const questions = computed(() => activeExam.value?.questions || []);
+const currentQuestion = computed(() => questions.value[currentIdx.value] || null);
+const isPerQuestionMode = computed(() => activeExam.value?.timing_mode === 'per_question');
+
+const answeredCount = computed(() => questions.value.filter((q) => isQuestionAnswered(q)).length);
+const checkCount = computed(() => Object.values(checkLater.value).filter(Boolean).length);
+const progressPct = computed(() => {
+  if (!questions.value.length) return 0;
+  if (isPerQuestionMode.value) {
+    return Math.round(((currentIdx.value + 1) / questions.value.length) * 100);
+  }
+  return Math.round((answeredCount.value / questions.value.length) * 100);
+});
+
+const questionTypeLabels: Record<SdQuestionType, string> = {
+  pilihan_ganda: 'Pilihan Ganda',
+  benar_salah_stimulus: 'Cerita · Benar / Salah',
+  benar_salah: 'Benar / Salah',
+  jawaban_singkat: 'Jawaban Singkat',
+  uraian: 'Uraian Esai',
+};
+
+const calmExamTimerText = computed(() => {
+  const s = Math.max(0, examRemainingSeconds.value);
+  if (s > 180) return `${Math.ceil(s / 60)} menit`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+});
+
+const questionTimerPct = computed(() => {
+  const limit = currentQuestion.value?.effective_seconds || activeExam.value?.default_question_seconds || 1;
+  return Math.max(0, Math.min(100, Math.round((questionRemainingSeconds.value / limit) * 100)));
+});
+
+function isQuestionAnswered(q: LiveQuestion): boolean {
+  const entry = answers.value[q.item_id];
+  if (!entry) return false;
+  switch (q.question_type) {
+    case 'pilihan_ganda':
+      return Boolean(entry.choice);
+    case 'benar_salah':
+      return Boolean(entry.tf);
+    case 'benar_salah_stimulus':
+      return Boolean(
+        q.stimulus_items?.length && q.stimulus_items.every((it) => Boolean(entry.stimulus?.[it.id])),
+      );
+    case 'jawaban_singkat':
+      return Boolean(entry.text?.trim());
+    case 'uraian':
+      return Boolean(entry.essay?.trim());
+  }
+}
+
+function formatMapPreview(q: LiveQuestion): string {
+  const entry = answers.value[q.item_id];
+  if (!entry) return '';
+  if (q.question_type === 'pilihan_ganda') return entry.choice || '';
+  if (q.question_type === 'benar_salah') return entry.tf === 'Benar' ? 'B' : entry.tf === 'Salah' ? 'S' : '';
+  if (q.question_type === 'benar_salah_stimulus') {
+    const done = Object.keys(entry.stimulus || {}).length;
+    const tot = q.stimulus_items?.length || 0;
+    return done ? `${done}/${tot}` : '';
+  }
+  if (q.question_type === 'jawaban_singkat') return entry.text?.trim() ? 'Aa' : '';
+  if (q.question_type === 'uraian') return entry.essay?.trim() ? 'Esai' : '';
+  return '';
+}
+
+function formatLookupTiming(ex: any): string {
+  if (ex.timing_mode === 'per_question') {
+    return `${ex.default_question_seconds || 45} dtk/soal`;
+  }
+  return `${ex.duration_minutes} menit`;
+}
+
+function formatDuration(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return m > 0 ? `${m}m ${s}s` : `${s} dtk`;
+}
+
+async function fetchJson(url: string, init?: RequestInit) {
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    ...init,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const firstErr = data?.errors ? Object.values(data.errors).flat()[0] : null;
+    throw new Error(String(firstErr || data?.message || 'Terjadi kesalahan server.'));
+  }
+  return data;
+}
+
+async function lookupTokenMeta(token: string) {
+  if (!token) {
+    matchedExamMeta.value = null;
+    return;
+  }
+  try {
+    const res = await fetchJson(`/api/public/exams/lookup?token=${encodeURIComponent(token)}`);
+    matchedExamMeta.value = res.exam || null;
+  } catch {
+    matchedExamMeta.value = null;
+  }
+}
+
+watch(
+  normalizedToken,
+  (val) => {
+    if (lookupDebounce) window.clearTimeout(lookupDebounce);
+    lookupDebounce = window.setTimeout(() => lookupTokenMeta(val), 180);
+  },
+  { immediate: true },
+);
+
+function useDummyToken(token: string) {
+  form.token = token;
+  loginError.value = '';
+}
+
+function hydrateSessionPayload(data: any) {
+  attempt.value = data.attempt;
+  activeExam.value = data.exam;
+  examRemainingSeconds.value = Number(data.remaining_seconds ?? 0);
+  revealedScore.value = data.revealed_score !== null && data.revealed_score !== undefined ? Number(data.revealed_score) : null;
+
+  const restored: Record<number, SdAnswerEntry> = {};
+  for (const q of data.exam?.questions || []) {
+    if (q.answer_payload) {
+      restored[q.item_id] = q.answer_payload;
+    }
+  }
+  answers.value = restored;
+
+  const order = Number(data.attempt?.current_question_order || 1);
+  currentIdx.value = Math.max(0, Math.min((data.exam?.questions?.length || 1) - 1, order - 1));
+
+  const qLimit = currentQuestion.value?.effective_seconds || data.exam?.default_question_seconds || 45;
+  questionRemainingSeconds.value =
+    data.question_remaining_seconds !== null && data.question_remaining_seconds !== undefined
+      ? Number(data.question_remaining_seconds)
+      : Number(qLimit);
+}
+
+async function startExamFlow() {
+  loginError.value = '';
+  if (!form.studentName.trim()) {
+    loginError.value = 'Yuk tulis nama kamu dulu ya!';
+    return;
+  }
+  if (!normalizedToken.value) {
+    loginError.value = 'Yuk masukkan token ujian dari Ibu/Bapak Guru!';
+    return;
+  }
+
+  loginLoading.value = true;
+  try {
+    const data = await fetchJson('/api/public/exams/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        token_code: normalizedToken.value,
+        student_name: form.studentName.trim(),
+        nisn: normalizedNisn.value || null,
+      }),
+    });
+
+    if (data.attempt?.status && data.attempt.status !== 'in_progress') {
+      // Sudah selesai dikerjakan sebelumnya -> langsung tampilkan hasil & leaderboard
+      activeExam.value = data.exam;
+      attempt.value = data.attempt;
+      const submitted = await fetchJson(`/api/public/exams/attempts/${data.attempt.attempt_code}/submit`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      applyResultPayload(submitted);
+      return;
+    }
+
+    hydrateSessionPayload(data);
+    checkLater.value = {};
+    showQuestionMap.value = false;
+    showFinishModal.value = false;
+    showAnswers.value = false;
+    phase.value = 'exam';
+    startTicker();
+  } catch (err: any) {
+    loginError.value = err.message;
+  } finally {
+    loginLoading.value = false;
+  }
+}
+
+function startTicker() {
+  if (timer) window.clearInterval(timer);
+  timer = window.setInterval(() => {
+    if (!activeExam.value || phase.value !== 'exam') return;
+
+    if (isPerQuestionMode.value) {
+      if (questionRemainingSeconds.value > 0) {
+        questionRemainingSeconds.value--;
+        if (questionRemainingSeconds.value === 0) {
+          void advanceOrFinishPerQuestion(true);
+        }
+      }
+      return;
+    }
+
+    if (examRemainingSeconds.value > 0) {
+      examRemainingSeconds.value--;
+      if (examRemainingSeconds.value === 0) {
+        void finishExam();
+      }
+    }
+  }, 1000);
+}
+
+let answerSaveTimers: Record<number, number> = {};
+
+function persistAnswer(itemId: number, payload: SdAnswerEntry, immediate = true) {
+  answers.value = { ...answers.value, [itemId]: payload };
+  if (!attempt.value) return;
+
+  const send = () => {
+    void fetchJson(`/api/public/exams/attempts/${attempt.value.attempt_code}/answer`, {
+      method: 'POST',
+      body: JSON.stringify({ item_id: itemId, answer_payload: payload }),
+    }).catch(() => {});
+  };
+
+  if (immediate) {
+    send();
+  } else {
+    if (answerSaveTimers[itemId]) window.clearTimeout(answerSaveTimers[itemId]);
+    answerSaveTimers[itemId] = window.setTimeout(send, 300);
+  }
+}
+
+function chooseAnswer(itemId: number, opt: SdOptionKey) {
+  persistAnswer(itemId, { ...answers.value[itemId], choice: opt }, true);
+}
+
+function chooseTf(itemId: number, val: SdTfValue) {
+  persistAnswer(itemId, { ...answers.value[itemId], tf: val }, true);
+}
+
+function chooseStimulusTf(itemId: number, stmtId: string, val: SdTfValue) {
+  const prev = answers.value[itemId]?.stimulus || {};
+  persistAnswer(
+    itemId,
+    { ...answers.value[itemId], stimulus: { ...prev, [stmtId]: val } },
+    true,
+  );
+}
+
+function updateShortAnswer(itemId: number, text: string) {
+  persistAnswer(itemId, { ...answers.value[itemId], text }, false);
+}
+
+function updateEssayAnswer(itemId: number, essay: string) {
+  persistAnswer(itemId, { ...answers.value[itemId], essay }, false);
+}
+
+async function advanceOrFinishPerQuestion(expired = false) {
+  if (!attempt.value || busyNav.value) return;
+  busyNav.value = true;
+  try {
+    // Ensure current question's latest text/essay is flushed before advance
+    if (currentQuestion.value && answers.value[currentQuestion.value.item_id]) {
+      await fetchJson(`/api/public/exams/attempts/${attempt.value.attempt_code}/answer`, {
+        method: 'POST',
+        body: JSON.stringify({
+          item_id: currentQuestion.value.item_id,
+          answer_payload: answers.value[currentQuestion.value.item_id],
+        }),
+      }).catch(() => {});
+    }
+
+    const res = await fetchJson(`/api/public/exams/attempts/${attempt.value.attempt_code}/advance`, {
+      method: 'POST',
+      body: JSON.stringify({ expired }),
+    });
+
+    if (res.leaderboard) {
+      applyResultPayload(res);
+    } else {
+      hydrateSessionPayload(res);
+    }
+  } catch (err: any) {
+    loginError.value = err.message;
+  } finally {
+    busyNav.value = false;
+  }
+}
+
+async function finishExam() {
+  if (!attempt.value || busyNav.value) return;
+  busyNav.value = true;
+  showFinishModal.value = false;
+  try {
+    if (isPerQuestionMode.value) {
+      await advanceOrFinishPerQuestion(false);
+      return;
+    }
+
+    const res = await fetchJson(`/api/public/exams/attempts/${attempt.value.attempt_code}/submit`, {
+      method: 'POST',
+      body: JSON.stringify({ answers: answers.value }),
+    });
+    applyResultPayload(res);
+  } finally {
+    busyNav.value = false;
+  }
+}
+
+function applyResultPayload(res: any) {
+  if (timer) window.clearInterval(timer);
+  showFinishModal.value = false;
+  showQuestionMap.value = false;
+  resultAttempt.value = res.attempt;
+  resultLeaderboard.value = res.leaderboard || null;
+  reviewItems.value = res.review_items || [];
+  phase.value = 'result';
+}
+
+function goToQuestion(idx: number) {
+  if (isPerQuestionMode.value) return;
+  currentIdx.value = idx;
+  showQuestionMap.value = false;
+}
+
+function toggleCheckLater(qId: number) {
+  checkLater.value = { ...checkLater.value, [qId]: !checkLater.value[qId] };
+}
+
+function backToStart() {
+  if (timer) window.clearInterval(timer);
+  phase.value = 'login';
+  activeExam.value = null;
+  attempt.value = null;
+  answers.value = {};
+  checkLater.value = {};
+  revealedScore.value = null;
+  resultAttempt.value = null;
+  resultLeaderboard.value = null;
+  reviewItems.value = [];
+  showFinishModal.value = false;
+  showQuestionMap.value = false;
+  showAnswers.value = false;
+}
 
 const brandLetters = [
   { ch: 'U', color: '#F06A6A' },
@@ -65,391 +469,24 @@ const brandLetters = [
   { ch: 'D', color: '#EB9B3E' },
 ];
 
-const normalizedToken = computed(() => form.token.trim().toUpperCase());
-const normalizedNisn = computed(() => form.nisn.trim());
-const matchedExam = computed(
-  () => DUMMY_SD_EXAMS.find((e) => e.token === normalizedToken.value) || null,
-);
-const isLinkedNisn = computed(() => normalizedNisn.value.length > 0);
-
-const questions = computed(() => activeExam.value?.questions || []);
-const currentQuestion = computed(() => questions.value[currentIdx.value] || null);
-const answeredCount = computed(() =>
-  questions.value.filter((q) => isQuestionAnswered(q)).length,
-);
-const checkCount = computed(() => Object.values(checkLater.value).filter(Boolean).length);
-const progressPct = computed(() =>
-  questions.value.length ? Math.round((answeredCount.value / questions.value.length) * 100) : 0,
-);
-
-const questionTypeLabels: Record<SdQuestionType, string> = {
-  pilihan_ganda: 'Pilihan Ganda',
-  benar_salah_stimulus: 'Cerita · Benar / Salah',
-  benar_salah: 'Benar / Salah',
-  jawaban_singkat: 'Jawaban Singkat',
-  uraian: 'Uraian Esai',
-};
-
-function isQuestionAnswered(q: SdQuestion): boolean {
-  const entry = answers.value[q.id];
-  if (!entry) return false;
-  switch (q.type) {
-    case 'pilihan_ganda':
-      return Boolean(entry.choice);
-    case 'benar_salah':
-      return Boolean(entry.tf);
-    case 'benar_salah_stimulus':
-      return Boolean(
-        q.stimulusItems?.length && q.stimulusItems.every((item) => Boolean(entry.stimulus?.[item.id])),
-      );
-    case 'jawaban_singkat':
-      return Boolean(entry.text?.trim());
-    case 'uraian':
-      return Boolean(entry.essay?.trim());
-  }
-}
-
-function normalizeShortText(val: string | undefined): string {
-  return (val || '').trim().toLowerCase().replace(/\s+/g, ' ');
-}
-
-function evaluateQuestion(q: SdQuestion): {
-  status: 'correct' | 'partial' | 'wrong' | 'manual' | 'empty';
-  earned: number;
-  max: number;
-  badgeText: string;
-  tone: 'mint' | 'yellow' | 'pink' | 'blue' | 'lavender';
-} {
-  const entry = answers.value[q.id];
-  if (q.type === 'uraian') {
-    const filled = Boolean(entry?.essay?.trim());
-    return {
-      status: filled ? 'manual' : 'empty',
-      earned: 0,
-      max: 0,
-      badgeText: filled ? 'Diperiksa Guru' : 'Belum Diisi',
-      tone: filled ? 'lavender' : 'pink',
-    };
-  }
-
-  if (q.type === 'pilihan_ganda') {
-    const ok = entry?.choice === q.correctOption;
-    return {
-      status: ok ? 'correct' : 'wrong',
-      earned: ok ? 1 : 0,
-      max: 1,
-      badgeText: ok ? 'Benar!' : `Kunci: ${q.correctOption}`,
-      tone: ok ? 'mint' : 'pink',
-    };
-  }
-
-  if (q.type === 'benar_salah') {
-    const ok = entry?.tf === q.correctTf;
-    return {
-      status: ok ? 'correct' : 'wrong',
-      earned: ok ? 1 : 0,
-      max: 1,
-      badgeText: ok ? 'Benar!' : `Kunci: ${q.correctTf}`,
-      tone: ok ? 'mint' : 'pink',
-    };
-  }
-
-  if (q.type === 'jawaban_singkat') {
-    const ans = normalizeShortText(entry?.text);
-    const accepted = (q.acceptedAnswers || []).map((a) => normalizeShortText(a));
-    const ok = Boolean(ans) && accepted.includes(ans);
-    return {
-      status: ok ? 'correct' : 'wrong',
-      earned: ok ? 1 : 0,
-      max: 1,
-      badgeText: ok ? 'Benar!' : `Kunci: ${q.acceptedAnswers?.[0] || '-'}`,
-      tone: ok ? 'mint' : 'pink',
-    };
-  }
-
-  // benar_salah_stimulus: skor proporsional jumlah pernyataan benar
-  const items = q.stimulusItems || [];
-  const totalItems = items.length || 1;
-  const matched = items.filter((it) => entry?.stimulus?.[it.id] === it.correct).length;
-  if (matched === totalItems) {
-    return {
-      status: 'correct',
-      earned: 1,
-      max: 1,
-      badgeText: `${matched}/${totalItems} Benar`,
-      tone: 'mint',
-    };
-  }
-  return {
-    status: matched > 0 ? 'partial' : 'wrong',
-    earned: matched / totalItems,
-    max: 1,
-    badgeText: `${matched}/${totalItems} Benar`,
-    tone: matched > 0 ? 'yellow' : 'pink',
-  };
-}
-
-function formatMapPreview(q: SdQuestion): string {
-  const entry = answers.value[q.id];
-  if (!entry) return '';
-  if (q.type === 'pilihan_ganda') return entry.choice || '';
-  if (q.type === 'benar_salah') return entry.tf === 'Benar' ? 'B' : entry.tf === 'Salah' ? 'S' : '';
-  if (q.type === 'benar_salah_stimulus') {
-    const done = Object.keys(entry.stimulus || {}).length;
-    const tot = q.stimulusItems?.length || 0;
-    return done ? `${done}/${tot}` : '';
-  }
-  if (q.type === 'jawaban_singkat') return entry.text?.trim() ? 'Aa' : '';
-  if (q.type === 'uraian') return entry.essay?.trim() ? 'Esai' : '';
-  return '';
-}
-
-const hasExamTimer = computed(
-  () => activeExam.value?.timingMode === 'per_exam' || activeExam.value?.timingMode === 'both',
-);
-const hasQuestionTimer = computed(
-  () =>
-    (activeExam.value?.timingMode === 'per_question' || activeExam.value?.timingMode === 'both') &&
-    Boolean(activeExam.value?.questionSeconds),
-);
-const currentQuestionSeconds = computed(() =>
-  currentQuestion.value ? (questionRemaining.value[currentQuestion.value.id] ?? 0) : 0,
-);
-const isQuestionExpired = computed(
-  () => hasQuestionTimer.value && currentQuestionSeconds.value <= 0,
-);
-const questionTimerPct = computed(() => {
-  const max = activeExam.value?.questionSeconds || 1;
-  return Math.max(0, Math.min(100, Math.round((currentQuestionSeconds.value / max) * 100)));
-});
-
-const calmTimerText = computed(() => {
-  const s = Math.max(0, remainingSeconds.value);
-  if (s > 180) {
-    return `${Math.ceil(s / 60)} menit`;
-  }
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
-});
-
-function formatTimingBadge(exam: SdExamPackage) {
-  if (exam.timingMode === 'per_question') return `${exam.questionSeconds} dtk/soal`;
-  if (exam.timingMode === 'both') return `${exam.durationMinutes} mnt + ${exam.questionSeconds} dtk/soal`;
-  return `${exam.durationMinutes} menit`;
-}
-
-const resultStats = computed(() => {
-  if (!activeExam.value) return null;
-  let earned = 0;
-  let maxAuto = 0;
-  let fullCorrect = 0;
-  let essayTotal = 0;
-  let essayAnswered = 0;
-
-  for (const q of activeExam.value.questions) {
-    const ev = evaluateQuestion(q);
-    if (q.type === 'uraian') {
-      essayTotal++;
-      if (ev.status === 'manual') essayAnswered++;
-    } else {
-      earned += ev.earned;
-      maxAuto += ev.max;
-      if (ev.status === 'correct') fullCorrect++;
-    }
-  }
-
-  const score = maxAuto > 0 ? Math.round((earned / maxAuto) * 100) : 0;
-  return {
-    correct: fullCorrect,
-    totalAuto: maxAuto,
-    total: activeExam.value.questions.length,
-    essayTotal,
-    essayAnswered,
-    score,
-  };
-});
-
-function useDummyToken(token: string) {
-  form.token = token;
-  loginError.value = '';
-}
-
-function startExamFlow() {
-  loginError.value = '';
-  if (!form.studentName.trim()) {
-    loginError.value = 'Yuk tulis nama kamu dulu ya!';
-    return;
-  }
-
-  const token = normalizedToken.value;
-  if (!token) {
-    loginError.value = 'Yuk masukkan token ujian dari Ibu/Bapak Guru dulu!';
-    return;
-  }
-
-  const exam = DUMMY_SD_EXAMS.find((e) => e.token === token);
-  if (!exam) {
-    loginError.value = `Token "${token}" tidak ditemukan. Cek lagi huruf token dari Ibu/Bapak Guru ya!`;
-    return;
-  }
-
-  activeExam.value = exam;
-  answers.value = {};
-  checkLater.value = {};
-  currentIdx.value = 0;
-  showQuestionMap.value = false;
-  showFinishModal.value = false;
-  showAnswers.value = false;
-  lastAttempt.value = null;
-  remainingSeconds.value = exam.durationMinutes * 60;
-
-  const perQ: Record<number, number> = {};
-  if (exam.questionSeconds) {
-    for (const q of exam.questions) {
-      perQ[q.id] = exam.questionSeconds;
-    }
-  }
-  questionRemaining.value = perQ;
-  phase.value = 'exam';
-
-  if (timer) window.clearInterval(timer);
-  timer = window.setInterval(() => {
-    if (hasExamTimer.value) {
-      if (remainingSeconds.value > 0) {
-        remainingSeconds.value--;
-      } else {
-        finishExam();
-        return;
-      }
-    }
-
-    if (hasQuestionTimer.value && currentQuestion.value) {
-      const qId = currentQuestion.value.id;
-      const cur = questionRemaining.value[qId] ?? 0;
-      if (cur > 0) {
-        questionRemaining.value = { ...questionRemaining.value, [qId]: cur - 1 };
-        if (cur - 1 === 0) {
-          if (currentIdx.value < questions.value.length - 1) {
-            currentIdx.value++;
-          } else if (!hasExamTimer.value) {
-            finishExam();
-          }
-        }
-      }
-    }
-  }, 1000);
-}
-
-function chooseAnswer(qId: number, opt: SdOptionKey) {
-  if (hasQuestionTimer.value && (questionRemaining.value[qId] ?? 0) <= 0) return;
-  answers.value = { ...answers.value, [qId]: { ...answers.value[qId], choice: opt } };
-}
-
-function chooseTf(qId: number, val: SdTfValue) {
-  if (hasQuestionTimer.value && (questionRemaining.value[qId] ?? 0) <= 0) return;
-  answers.value = { ...answers.value, [qId]: { ...answers.value[qId], tf: val } };
-}
-
-function chooseStimulusTf(qId: number, itemId: string, val: SdTfValue) {
-  if (hasQuestionTimer.value && (questionRemaining.value[qId] ?? 0) <= 0) return;
-  const prev = answers.value[qId]?.stimulus || {};
-  answers.value = {
-    ...answers.value,
-    [qId]: {
-      ...answers.value[qId],
-      stimulus: { ...prev, [itemId]: val },
-    },
-  };
-}
-
-function updateShortAnswer(qId: number, text: string) {
-  if (hasQuestionTimer.value && (questionRemaining.value[qId] ?? 0) <= 0) return;
-  answers.value = { ...answers.value, [qId]: { ...answers.value[qId], text } };
-}
-
-function updateEssayAnswer(qId: number, essay: string) {
-  if (hasQuestionTimer.value && (questionRemaining.value[qId] ?? 0) <= 0) return;
-  answers.value = { ...answers.value, [qId]: { ...answers.value[qId], essay } };
-}
-
-function goToQuestion(idx: number) {
-  currentIdx.value = idx;
-  showQuestionMap.value = false;
-}
-
-function toggleCheckLater(qId: number) {
-  checkLater.value = { ...checkLater.value, [qId]: !checkLater.value[qId] };
-}
-
-function finishExam() {
-  if (timer) window.clearInterval(timer);
-  showFinishModal.value = false;
-
-  if (activeExam.value && resultStats.value) {
-    lastAttempt.value = {
-      studentName: form.studentName.trim(),
-      nisn: normalizedNisn.value || null,
-      storageMode: normalizedNisn.value ? 'relasi_nisn' : 'nilai_umum',
-      token: activeExam.value.token,
-      subject: activeExam.value.subject,
-      gradeLabel: activeExam.value.gradeLabel,
-      score: resultStats.value.score,
-      correct: resultStats.value.correct,
-      total: resultStats.value.total,
-      savedAt: new Date().toLocaleTimeString('id-ID', {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-    };
-  }
-
-  phase.value = 'result';
-}
-
-function backToStart() {
-  if (timer) window.clearInterval(timer);
-  phase.value = 'login';
-  activeExam.value = null;
-  answers.value = {};
-  checkLater.value = {};
-  showFinishModal.value = false;
-  showAnswers.value = false;
-  lastAttempt.value = null;
-}
-
 onUnmounted(() => {
   if (timer) window.clearInterval(timer);
 });
 </script>
 
 <template>
-  <!-- 1. LOGIN ANAK SD/MI (GAYA REFERENSI STORYBOOK + ILUSTRASI) -->
+  <!-- 1. LOGIN ANAK SD/MI (STORYBOOK + TOKEN LOOKUP + NISN OPSIONAL) -->
   <div v-if="phase === 'login'" class="kids-backdrop">
     <div class="kids-phone-card">
-      <!-- Dekorasi awan tipis di bagian atas seperti referensi -->
       <svg class="kids-clouds" viewBox="0 0 400 72" fill="none" aria-hidden="true">
-        <path
-          d="M28 46c-8 0-14-5-14-12s6-12 14-12c2-7 9-12 17-12 9 0 16 6 17 13 6 1 11 5 11 11 0 7-6 12-14 12H28Z"
-          fill="#FFFFFF"
-          opacity="0.7"
-        />
-        <path
-          d="M322 38c-6 0-11-4-11-9s5-9 11-9c1-5 7-9 13-9 7 0 13 4 14 10 5 1 8 4 8 8 0 5-5 9-11 9h-24Z"
-          fill="#FFFFFF"
-          opacity="0.75"
-        />
+        <path d="M28 46c-8 0-14-5-14-12s6-12 14-12c2-7 9-12 17-12 9 0 16 6 17 13 6 1 11 5 11 11 0 7-6 12-14 12H28Z" fill="#FFFFFF" opacity="0.7" />
+        <path d="M322 38c-6 0-11-4-11-9s5-9 11-9c1-5 7-9 13-9 7 0 13 4 14 10 5 1 8 4 8 8 0 5-5 9-11 9h-24Z" fill="#FFFFFF" opacity="0.75" />
       </svg>
 
       <div class="kids-card-body">
         <div class="kids-brand-wrap">
           <h1 class="kids-logo" aria-label="UjianSD">
-            <span
-              v-for="(item, idx) in brandLetters"
-              :key="idx"
-              class="kids-logo-char"
-              :style="{ color: item.color }"
-            >
+            <span v-for="(item, idx) in brandLetters" :key="idx" class="kids-logo-char" :style="{ color: item.color }">
               {{ item.ch }}
             </span>
           </h1>
@@ -467,8 +504,8 @@ onUnmounted(() => {
               aria-label="Kode Token Ujian"
               required
             />
-            <div v-if="matchedExam" class="kids-token-pill">
-              {{ matchedExam.subject }} · {{ matchedExam.questions.length }} soal · {{ formatTimingBadge(matchedExam) }}
+            <div v-if="matchedExamMeta" class="kids-token-pill">
+              {{ matchedExamMeta.subject?.name }} · {{ matchedExamMeta.items_count }} soal · {{ formatLookupTiming(matchedExamMeta) }}
             </div>
           </div>
 
@@ -499,40 +536,38 @@ onUnmounted(() => {
 
           <p v-if="loginError" class="sd-err">{{ loginError }}</p>
 
-          <button type="submit" class="kids-go-btn">GO</button>
+          <button type="submit" class="kids-go-btn" :disabled="loginLoading">
+            {{ loginLoading ? 'MEMBUKA...' : 'GO' }}
+          </button>
         </form>
 
         <div class="kids-sub-links">
           <div class="kids-token-row">
             <span>Token contoh:</span>
             <button
-              v-for="ex in DUMMY_SD_EXAMS"
-              :key="ex.code"
+              v-for="tk in sampleTokens"
+              :key="tk"
               type="button"
               class="kids-chip-link mono"
-              :class="{ 'is-active': normalizedToken === ex.token }"
-              @click="useDummyToken(ex.token)"
+              :class="{ 'is-active': normalizedToken === tk }"
+              @click="useDummyToken(tk)"
             >
-              {{ ex.token }}
+              {{ tk }}
             </button>
           </div>
-          <a class="kids-portal-link" href="http://localhost:5173" target="_blank" rel="noopener">
-            Masuk Portal Guru? <span>Buka Admin</span>
+          <a class="kids-portal-link" href="http://localhost:5173/ujian" target="_blank" rel="noopener">
+            Kelola Soal di Admin? <span>Buka Admin</span>
           </a>
         </div>
       </div>
 
       <div class="kids-hero-art">
-        <img
-          :src="loginHeroImg"
-          alt="Ilustrasi dua siswa SD naik dinosaurus hijau ceria"
-          class="kids-hero-img"
-        />
+        <img :src="loginHeroImg" alt="Ilustrasi dua siswa SD naik dinosaurus hijau ceria" class="kids-hero-img" />
       </div>
     </div>
   </div>
 
-  <!-- 2. WORKSPACE SOAL ZERO-SCROLL (KONSISTEN DI HP, TABLET, LAPTOP & DESKTOP) -->
+  <!-- 2. WORKSPACE SOAL ZERO-SCROLL -->
   <div v-else-if="phase === 'exam' && activeExam" class="sd-exam-viewport">
     <header class="sd-topbar">
       <div class="sd-topbar-inner">
@@ -543,55 +578,54 @@ onUnmounted(() => {
           <div class="sd-identity-text">
             <div class="sd-title-line">
               <strong class="sd-topbar-title">{{ activeExam.title }}</strong>
-              <span class="sd-grade-chip">{{ activeExam.gradeLabel }}</span>
+              <span v-if="activeExam.grade_label" class="sd-grade-chip">{{ activeExam.grade_label }}</span>
             </div>
             <div class="sd-topbar-sub">
               <span>{{ form.studentName }}</span>
               <span aria-hidden="true">·</span>
-              <span>{{ activeExam.subject }}</span>
-              <template v-if="isLinkedNisn">
+              <span>{{ activeExam.subject?.name }}</span>
+              <template v-if="attempt?.submitted_nisn">
                 <span aria-hidden="true">·</span>
-                <span class="mono">NISN {{ normalizedNisn }}</span>
+                <span class="mono">NISN {{ attempt.submitted_nisn }}</span>
               </template>
             </div>
           </div>
         </div>
 
         <div class="sd-topbar-metrics">
-          <div class="sd-metric-pill is-score" title="Skor yang diperoleh sementara">
+          <!-- Skor HANYA tampil pada mode per_question (dan nilainya terupdate setelah pindah soal!) -->
+          <div v-if="isPerQuestionMode && revealedScore !== null" class="sd-metric-pill is-score">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />
             </svg>
             <span class="sd-metric-label">Skor</span>
-            <strong class="sd-metric-val mono">{{ resultStats?.score ?? 0 }}</strong>
+            <strong class="sd-metric-val mono">{{ Math.round(revealedScore) }}</strong>
           </div>
 
           <div
-            v-if="hasExamTimer"
+            v-if="!isPerQuestionMode"
             class="sd-metric-pill is-timer"
-            :class="{ 'is-urgent': remainingSeconds <= 180 }"
-            title="Sisa waktu keseluruhan ujian"
+            :class="{ 'is-urgent': examRemainingSeconds <= 180 }"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
               <path d="M12 7v5l3 2" stroke-linecap="round" />
             </svg>
             <span class="sd-metric-label">Ujian</span>
-            <strong class="sd-metric-val">{{ calmTimerText }}</strong>
+            <strong class="sd-metric-val">{{ calmExamTimerText }}</strong>
           </div>
 
           <div
-            v-else-if="hasQuestionTimer"
+            v-else
             class="sd-metric-pill is-timer"
-            :class="{ 'is-urgent': currentQuestionSeconds <= 10 }"
-            title="Sisa waktu soal ini"
+            :class="{ 'is-urgent': questionRemainingSeconds <= 10 }"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
               <path d="M12 7v5l3 2" stroke-linecap="round" />
             </svg>
             <span class="sd-metric-label">Soal ini</span>
-            <strong class="sd-metric-val mono">{{ currentQuestionSeconds }} dtk</strong>
+            <strong class="sd-metric-val mono">{{ questionRemainingSeconds }} dtk</strong>
           </div>
         </div>
 
@@ -610,39 +644,39 @@ onUnmounted(() => {
         <div class="sd-card-head">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <span class="sd-pill mono" data-tone="blue">SOAL {{ currentIdx + 1 }} DARI {{ questions.length }}</span>
-            <span class="sd-type-chip">{{ questionTypeLabels[currentQuestion.type] }}</span>
+            <span class="sd-type-chip">{{ questionTypeLabels[currentQuestion.question_type] }}</span>
           </div>
 
           <button
+            v-if="!isPerQuestionMode"
             type="button"
             class="sd-pin-btn"
-            :class="{ 'is-pinned': Boolean(checkLater[currentQuestion.id]) }"
-            @click="toggleCheckLater(currentQuestion.id)"
+            :class="{ 'is-pinned': Boolean(checkLater[currentQuestion.item_id]) }"
+            @click="toggleCheckLater(currentQuestion.item_id)"
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" :fill="checkLater[currentQuestion.id] ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" :fill="checkLater[currentQuestion.item_id] ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
               <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
             </svg>
-            {{ checkLater[currentQuestion.id] ? 'Ditandai cek lagi' : 'Ingatkan cek lagi' }}
+            {{ checkLater[currentQuestion.item_id] ? 'Ditandai cek lagi' : 'Ingatkan cek lagi' }}
           </button>
+          <span v-else class="sd-type-chip">Mode maju per soal (tidak bisa kembali)</span>
         </div>
 
-        <!-- Bar waktu khusus per soal (hanya tampil jika mode waktu per soal aktif) -->
         <div
-          v-if="hasQuestionTimer"
+          v-if="isPerQuestionMode"
           class="sd-qtimer-strip"
-          :class="{ 'is-urgent': currentQuestionSeconds <= 10, 'is-expired': isQuestionExpired }"
+          :class="{ 'is-urgent': questionRemainingSeconds <= 10 }"
         >
           <div class="sd-qtimer-label">
-            <span>{{ isQuestionExpired ? 'Waktu soal ini sudah habis' : `Waktu soal ini: ${currentQuestionSeconds} detik` }}</span>
+            <span>Waktu soal ini: <strong>{{ questionRemainingSeconds }} detik</strong> — selesai tidak selesai lanjut otomatis</span>
           </div>
           <div class="sd-qtimer-track">
             <div class="sd-qtimer-fill" :style="{ width: `${questionTimerPct}%` }" />
           </div>
         </div>
 
-        <div class="sd-prompt-row" :class="{ 'has-illustration': Boolean(currentQuestion.illustration) }">
-          <!-- Ilustrasi Ramah Anak SD/MI -->
-          <div v-if="currentQuestion.illustration === 'apples'" class="sd-illustration">
+        <div class="sd-prompt-row" :class="{ 'has-illustration': Boolean(currentQuestion.illustration_key) }">
+          <div v-if="currentQuestion.illustration_key === 'apples'" class="sd-illustration">
             <svg viewBox="0 0 280 110" aria-label="4 apel merah dan 3 apel hijau">
               <rect x="10" y="15" width="115" height="80" rx="16" fill="#FFE4EE" stroke="#FFB8D2" stroke-width="2" />
               <circle cx="40" cy="45" r="13" fill="#FF6B8B" /><circle cx="70" cy="45" r="13" fill="#FF6B8B" />
@@ -655,8 +689,7 @@ onUnmounted(() => {
               <text x="246" y="62" font-size="16" font-weight="800" fill="#14533C">3</text>
             </svg>
           </div>
-
-          <div v-else-if="currentQuestion.illustration === 'clock'" class="sd-illustration">
+          <div v-else-if="currentQuestion.illustration_key === 'clock'" class="sd-illustration">
             <svg viewBox="0 0 150 150" aria-label="Jam menunjuk pukul 09.00">
               <circle cx="75" cy="75" r="62" fill="#E2F2FF" stroke="#18384F" stroke-width="4" />
               <text x="75" y="30" text-anchor="middle" font-size="14" font-weight="800" fill="#18384F">12</text>
@@ -668,16 +701,14 @@ onUnmounted(() => {
               <circle cx="75" cy="75" r="5" fill="#18384F" />
             </svg>
           </div>
-
-          <div v-else-if="currentQuestion.illustration === 'shapes'" class="sd-illustration">
+          <div v-else-if="currentQuestion.illustration_key === 'shapes'" class="sd-illustration">
             <svg viewBox="0 0 180 130" aria-label="Persegi sisi 5 cm">
               <rect x="45" y="20" width="85" height="85" rx="6" fill="#FBF8CC" stroke="#18384F" stroke-width="3" />
               <text x="87" y="14" text-anchor="middle" font-size="13" font-weight="700" fill="#18384F">5 cm</text>
               <text x="148" y="67" font-size="13" font-weight="700" fill="#18384F">5 cm</text>
             </svg>
           </div>
-
-          <div v-else-if="currentQuestion.illustration === 'coins'" class="sd-illustration">
+          <div v-else-if="currentQuestion.illustration_key === 'coins'" class="sd-illustration">
             <svg viewBox="0 0 240 90" aria-label="Uang Rp5.000 dikurangi Rp3.000">
               <rect x="12" y="18" width="96" height="54" rx="10" fill="#C4F4E4" stroke="#14533C" stroke-width="2" />
               <text x="60" y="50" text-anchor="middle" font-size="14" font-weight="800" fill="#14533C">Rp5.000</text>
@@ -686,8 +717,7 @@ onUnmounted(() => {
               <text x="182" y="50" text-anchor="middle" font-size="14" font-weight="800" fill="#6E3B12">Rp3.000</text>
             </svg>
           </div>
-
-          <div v-else-if="currentQuestion.illustration === 'plant'" class="sd-illustration">
+          <div v-else-if="currentQuestion.illustration_key === 'plant'" class="sd-illustration">
             <svg viewBox="0 0 180 140" aria-label="Bagian tumbuhan">
               <rect x="20" y="96" width="140" height="32" rx="8" fill="#FEE1C5" />
               <line x1="90" y1="35" x2="90" y2="96" stroke="#14533C" stroke-width="5" stroke-linecap="round" />
@@ -698,58 +728,52 @@ onUnmounted(() => {
             </svg>
           </div>
 
-          <p class="sd-question-text">{{ currentQuestion.questionText }}</p>
+          <div v-if="currentQuestion.question_type !== 'benar_salah_stimulus'" class="sd-question-text q-rich-content" v-html="sanitizeRichHtml(currentQuestion.question_text)" />
         </div>
 
-        <!-- TIPE 1: PILIHAN GANDA -->
-        <div v-if="currentQuestion.type === 'pilihan_ganda' && currentQuestion.options" class="sd-options">
+        <!-- 1. PILIHAN GANDA -->
+        <div v-if="currentQuestion.question_type === 'pilihan_ganda' && currentQuestion.options" class="sd-options">
           <button
             v-for="opt in (['A', 'B', 'C', 'D'] as SdOptionKey[])"
             :key="opt"
             type="button"
             class="sd-option-btn"
-            :class="{ 'is-selected': answers[currentQuestion.id]?.choice === opt }"
-            :disabled="isQuestionExpired"
-            @click="chooseAnswer(currentQuestion.id, opt)"
+            :class="{ 'is-selected': answers[currentQuestion.item_id]?.choice === opt }"
+            @click="chooseAnswer(currentQuestion.item_id, opt)"
           >
             <span class="sd-option-badge">{{ opt }}</span>
-            <span>{{ currentQuestion.options[opt] }}</span>
+            <span class="q-rich-content" v-html="sanitizeRichHtml(currentQuestion.options[opt])" />
           </button>
         </div>
 
-        <!-- TIPE 2: BENAR & SALAH DENGAN STIMULUS CERITA -->
-        <div v-else-if="currentQuestion.type === 'benar_salah_stimulus'" class="sd-stimulus-layout">
+        <!-- 2. STIMULUS + BENAR/SALAH -->
+        <div v-else-if="currentQuestion.question_type === 'benar_salah_stimulus'" class="sd-stimulus-layout">
           <article class="sd-story-box">
             <span class="sd-story-tag">Cerita Bacaan</span>
-            <h3 v-if="currentQuestion.stimulusTitle" class="sd-story-title">{{ currentQuestion.stimulusTitle }}</h3>
-            <p class="sd-story-text">{{ currentQuestion.stimulusStory }}</p>
+            <h3 v-if="currentQuestion.stimulus_title" class="sd-story-title">{{ currentQuestion.stimulus_title }}</h3>
+            <div class="sd-story-text q-rich-content" v-html="sanitizeRichHtml(currentQuestion.stimulus_story)" />
           </article>
 
           <div class="sd-stimulus-list">
-            <div
-              v-for="(item, sIdx) in currentQuestion.stimulusItems || []"
-              :key="item.id"
-              class="sd-stimulus-row"
-            >
-              <p class="sd-stimulus-stmt">
-                <strong>{{ sIdx + 1 }}.</strong> {{ item.statement }}
-              </p>
+            <div v-for="(item, sIdx) in currentQuestion.stimulus_items || []" :key="item.id" class="sd-stimulus-row">
+              <div class="sd-stimulus-stmt" style="display:flex;gap:8px;align-items:flex-start">
+                <strong>{{ sIdx + 1 }}.</strong>
+                <div class="sd-rich-stmt q-rich-content" v-html="sanitizeRichHtml(item.statement)" />
+              </div>
               <div class="sd-tf-pair">
                 <button
                   type="button"
                   class="sd-tf-mini is-true"
-                  :class="{ 'is-selected': answers[currentQuestion.id]?.stimulus?.[item.id] === 'Benar' }"
-                  :disabled="isQuestionExpired"
-                  @click="chooseStimulusTf(currentQuestion.id, item.id, 'Benar')"
+                  :class="{ 'is-selected': answers[currentQuestion.item_id]?.stimulus?.[item.id] === 'Benar' }"
+                  @click="chooseStimulusTf(currentQuestion.item_id, item.id, 'Benar')"
                 >
                   Benar
                 </button>
                 <button
                   type="button"
                   class="sd-tf-mini is-false"
-                  :class="{ 'is-selected': answers[currentQuestion.id]?.stimulus?.[item.id] === 'Salah' }"
-                  :disabled="isQuestionExpired"
-                  @click="chooseStimulusTf(currentQuestion.id, item.id, 'Salah')"
+                  :class="{ 'is-selected': answers[currentQuestion.item_id]?.stimulus?.[item.id] === 'Salah' }"
+                  @click="chooseStimulusTf(currentQuestion.item_id, item.id, 'Salah')"
                 >
                   Salah
                 </button>
@@ -758,64 +782,53 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- TIPE 3: BENAR / SALAH TANPA STIMULUS -->
-        <div v-else-if="currentQuestion.type === 'benar_salah'" class="sd-tf-cards">
+        <!-- 3. BENAR / SALAH TANPA STIMULUS -->
+        <div v-else-if="currentQuestion.question_type === 'benar_salah'" class="sd-tf-cards">
           <button
             type="button"
             class="sd-tf-card is-true"
-            :class="{ 'is-selected': answers[currentQuestion.id]?.tf === 'Benar' }"
-            :disabled="isQuestionExpired"
-            @click="chooseTf(currentQuestion.id, 'Benar')"
+            :class="{ 'is-selected': answers[currentQuestion.item_id]?.tf === 'Benar' }"
+            @click="chooseTf(currentQuestion.item_id, 'Benar')"
           >
             <span class="sd-tf-icon" aria-hidden="true">✓</span>
-            <div>
-              <strong>Benar</strong>
-              <small>Pernyataan sesuai</small>
-            </div>
+            <div><strong>Benar</strong><small>Pernyataan sesuai</small></div>
           </button>
-
           <button
             type="button"
             class="sd-tf-card is-false"
-            :class="{ 'is-selected': answers[currentQuestion.id]?.tf === 'Salah' }"
-            :disabled="isQuestionExpired"
-            @click="chooseTf(currentQuestion.id, 'Salah')"
+            :class="{ 'is-selected': answers[currentQuestion.item_id]?.tf === 'Salah' }"
+            @click="chooseTf(currentQuestion.item_id, 'Salah')"
           >
             <span class="sd-tf-icon" aria-hidden="true">✕</span>
-            <div>
-              <strong>Salah</strong>
-              <small>Pernyataan tidak sesuai</small>
-            </div>
+            <div><strong>Salah</strong><small>Pernyataan tidak sesuai</small></div>
           </button>
         </div>
 
-        <!-- TIPE 4: JAWABAN SINGKAT -->
-        <div v-else-if="currentQuestion.type === 'jawaban_singkat'" class="sd-short-wrap">
+        <!-- 4. JAWABAN SINGKAT -->
+        <div v-else-if="currentQuestion.question_type === 'jawaban_singkat'" class="sd-short-wrap">
           <div class="sd-short-box">
             <input
-              :value="answers[currentQuestion.id]?.text || ''"
+              :value="answers[currentQuestion.item_id]?.text || ''"
               class="sd-short-input"
-              :placeholder="currentQuestion.inputPlaceholder || 'Ketik jawaban singkatmu...'"
-              :disabled="isQuestionExpired"
-              @input="updateShortAnswer(currentQuestion.id, ($event.target as HTMLInputElement).value)"
+              :placeholder="currentQuestion.placeholder || 'Ketik jawaban singkatmu...'"
+              @input="updateShortAnswer(currentQuestion.item_id, ($event.target as HTMLInputElement).value)"
             />
-            <span v-if="currentQuestion.unitSuffix" class="sd-short-unit">{{ currentQuestion.unitSuffix }}</span>
+            <span v-if="currentQuestion.unit_suffix" class="sd-short-unit">{{ currentQuestion.unit_suffix }}</span>
           </div>
           <small class="sd-hint">Cukup tulis angka atau kata singkatnya dengan jelas.</small>
         </div>
 
-        <!-- TIPE 5: URAIAN / ESAI -->
-        <div v-else-if="currentQuestion.type === 'uraian'" class="sd-essay-wrap">
+        <!-- 5. URAIAN / ESAI -->
+        <div v-else-if="currentQuestion.question_type === 'uraian'" class="sd-essay-wrap">
           <textarea
-            :value="answers[currentQuestion.id]?.essay || ''"
+            :value="answers[currentQuestion.item_id]?.essay || ''"
             class="sd-essay-input"
             rows="4"
-            :placeholder="currentQuestion.inputPlaceholder || 'Tuliskan jawaban lengkapmu dengan kalimat sendiri...'"
-            :disabled="isQuestionExpired"
-            @input="updateEssayAnswer(currentQuestion.id, ($event.target as HTMLTextAreaElement).value)"
+            :placeholder="currentQuestion.placeholder || 'Tuliskan jawaban lengkapmu dengan kalimat sendiri...'"
+            @input="updateEssayAnswer(currentQuestion.item_id, ($event.target as HTMLTextAreaElement).value)"
           />
           <div class="sd-essay-meta">
-            <span>{{ (answers[currentQuestion.id]?.essay || '').trim().length }} huruf ditulis</span>
+            <span>{{ (answers[currentQuestion.item_id]?.essay || '').trim().length }} huruf ditulis</span>
             <span>Diperiksa langsung oleh Ibu/Bapak Guru</span>
           </div>
         </div>
@@ -823,10 +836,10 @@ onUnmounted(() => {
     </main>
 
     <footer v-if="currentQuestion" class="sd-bottom-dock">
-      <div class="sd-dock-grid" :class="{ 'is-first': currentIdx === 0 }">
+      <div class="sd-dock-grid" :class="{ 'is-first': currentIdx === 0 || isPerQuestionMode }">
         <div class="sd-dock-left">
           <button
-            v-if="currentIdx > 0"
+            v-if="currentIdx > 0 && !isPerQuestionMode"
             type="button"
             class="sd-btn-back"
             @click="currentIdx--"
@@ -835,8 +848,8 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <!-- Pemicu Peta Soal yang muat untuk 4 hingga 50+ soal di semua ukuran layar -->
         <button
+          v-if="!isPerQuestionMode"
           type="button"
           class="sd-map-trigger"
           @click="showQuestionMap = true"
@@ -850,41 +863,42 @@ onUnmounted(() => {
           <span>Peta Soal<template v-if="answeredCount > 0"> · {{ answeredCount }} terjawab</template></span>
           <span v-if="checkCount > 0" class="sd-map-flag">{{ checkCount }} ditandai</span>
         </button>
+        <div v-else class="sd-locked-step-info">
+          Langkah {{ currentIdx + 1 }} / {{ questions.length }}
+        </div>
 
         <div class="sd-dock-right">
           <button
             v-if="currentIdx < questions.length - 1"
             type="button"
             class="sd-cta-primary is-next"
-            @click="currentIdx++"
+            :disabled="busyNav"
+            @click="isPerQuestionMode ? advanceOrFinishPerQuestion(false) : currentIdx++"
           >
-            Lanjut →
+            {{ busyNav ? 'Memproses...' : 'Lanjut →' }}
           </button>
           <button
             v-else
             type="button"
             class="sd-cta-primary is-submit"
-            @click="showFinishModal = true"
+            :disabled="busyNav"
+            @click="isPerQuestionMode ? advanceOrFinishPerQuestion(false) : (showFinishModal = true)"
           >
-            Kirim Jawaban ✓
+            {{ busyNav ? 'Mengirim...' : 'Kirim Jawaban ✓' }}
           </button>
         </div>
       </div>
     </footer>
 
-    <!-- Modal Peta Semua Soal (5-kolom rapi untuk > 10 soal) -->
+    <!-- Modal Peta Nomor Soal (mode per_exam) -->
     <div v-if="showQuestionMap" class="sd-modal-bg" @click.self="showQuestionMap = false">
       <div class="sd-modal sd-map-modal">
         <div class="sd-map-head">
           <div>
             <h3 style="margin:0;font-size:18px">Peta Nomor Soal</h3>
-            <small class="sd-hint">
-              {{ answeredCount }} terjawab · {{ questions.length - answeredCount }} belum dijawab
-            </small>
+            <small class="sd-hint">{{ answeredCount }} terjawab · {{ questions.length - answeredCount }} belum dijawab</small>
           </div>
-          <button type="button" class="sd-map-close" aria-label="Tutup peta soal" @click="showQuestionMap = false">
-            ✕
-          </button>
+          <button type="button" class="sd-map-close" aria-label="Tutup peta soal" @click="showQuestionMap = false">✕</button>
         </div>
 
         <div class="sd-map-legend">
@@ -896,18 +910,18 @@ onUnmounted(() => {
         <div class="sd-map-grid">
           <button
             v-for="(q, idx) in questions"
-            :key="q.id"
+            :key="q.item_id"
             type="button"
             class="sd-map-cell"
             :class="{
-              'is-check': Boolean(checkLater[q.id]),
-              'is-answered': !checkLater[q.id] && isQuestionAnswered(q),
+              'is-check': Boolean(checkLater[q.item_id]),
+              'is-answered': !checkLater[q.item_id] && isQuestionAnswered(q),
               'is-current': idx === currentIdx,
             }"
             @click="goToQuestion(idx)"
           >
             <span>{{ idx + 1 }}</span>
-            <small v-if="!checkLater[q.id] && formatMapPreview(q)" class="sd-cell-opt">{{ formatMapPreview(q) }}</small>
+            <small v-if="!checkLater[q.item_id] && formatMapPreview(q)" class="sd-cell-opt">{{ formatMapPreview(q) }}</small>
           </button>
         </div>
       </div>
@@ -918,91 +932,118 @@ onUnmounted(() => {
         <h3 style="margin:0;font-size:20px">Sudah Selesai Mengerjakan?</h3>
         <p class="sd-sub">
           Kamu sudah menjawab <strong>{{ answeredCount }}</strong> dari <strong>{{ questions.length }}</strong> soal.
-          <span v-if="checkCount > 0">Masih ada <strong>{{ checkCount }}</strong> soal yang ditandai cek lagi.</span>
+          <span v-if="checkCount > 0 && !isPerQuestionMode">Masih ada <strong>{{ checkCount }}</strong> soal yang ditandai cek lagi.</span>
         </p>
         <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">
           <button type="button" class="btn-big-secondary" @click="showFinishModal = false">Periksa Dulu</button>
-          <button type="button" class="btn-big-primary" @click="finishExam">Ya, Kirim Jawaban</button>
+          <button type="button" class="btn-big-primary" :disabled="busyNav" @click="finishExam">Ya, Kirim Jawaban</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 3. LAYAR HASIL RAMAH ANAK -->
-  <div v-else-if="phase === 'result' && activeExam && resultStats" class="sd-wrap">
+  <!-- 3. LAYAR HASIL + PAPAN PERINGKAT (LEADERBOARD) -->
+  <div v-else-if="phase === 'result' && activeExam && resultAttempt" class="sd-wrap">
     <section class="sd-login-card">
       <div class="sd-result-hero">
         <span class="sd-pill" data-tone="mint" style="margin:0 auto">UJIAN SELESAI!</span>
-        <h2 style="margin:12px 0 4px;font-size:24px">Hebat, {{ form.studentName }}!</h2>
-        <p class="sd-sub">{{ activeExam.title }} ({{ activeExam.gradeLabel }})</p>
-        <div style="margin-top:10px;font-size:13px;font-weight:700;color:var(--ink-secondary)">Skor yang Diperoleh</div>
-        <strong class="sd-big-score mono">{{ resultStats.score }}</strong>
+        <h2 style="margin:12px 0 4px;font-size:24px">Hebat, {{ resultAttempt.participant_name }}!</h2>
+        <p class="sd-sub">{{ activeExam.title }}</p>
+        <div style="margin-top:10px;font-size:13px;font-weight:700;color:var(--ink-secondary)">
+          {{ resultAttempt.essay_pending_count > 0 ? 'Skor Sementara (Menunggu Koreksi Uraian)' : 'Skor yang Diperoleh' }}
+        </div>
+        <strong class="sd-big-score mono">{{ Math.round(Number(resultAttempt.score ?? 0)) }}</strong>
         <p class="sd-sub">
-          Jawaban Benar Otomatis: <strong>{{ resultStats.correct }}</strong> dari <strong>{{ resultStats.totalAuto }}</strong> soal
-          <template v-if="resultStats.essayTotal > 0">
-            · <strong>{{ resultStats.essayAnswered }}/{{ resultStats.essayTotal }}</strong> soal uraian menunggu koreksi guru
+          Benar: <strong>{{ resultAttempt.correct_count }}</strong> soal
+          <template v-if="resultAttempt.essay_pending_count > 0">
+            · <strong>{{ resultAttempt.essay_pending_count }}</strong> soal uraian menunggu guru
           </template>
+          · Durasi: <strong>{{ formatDuration(resultAttempt.duration_seconds || 0) }}</strong>
         </p>
       </div>
 
-      <!-- Status Penyimpanan Nilai: Relasi NISN vs Nilai Umum -->
-      <div v-if="lastAttempt" class="sd-storage-box" :data-mode="lastAttempt.storageMode">
-        <span
-          class="sd-pill"
-          :data-tone="lastAttempt.storageMode === 'relasi_nisn' ? 'mint' : 'peach'"
-        >
-          {{ lastAttempt.storageMode === 'relasi_nisn' ? `Terrelasi ke NISN: ${lastAttempt.nisn}` : 'Disimpan ke Nilai Umum' }}
+      <!-- Status Relasi NISN vs Nilai Umum -->
+      <div class="sd-storage-box" :data-mode="resultAttempt.storage_mode">
+        <span class="sd-pill" :data-tone="resultAttempt.storage_mode === 'relasi_nisn' ? 'mint' : 'peach'">
+          {{ resultAttempt.storage_mode === 'relasi_nisn' ? `Terrelasi ke NISN: ${resultAttempt.submitted_nisn}` : 'Disimpan ke Nilai Umum' }}
         </span>
         <small class="sd-hint" style="margin-top:4px">
-          <template v-if="lastAttempt.storageMode === 'relasi_nisn'">
-            Skor <strong>{{ lastAttempt.score }}</strong> untuk token <strong class="mono">{{ lastAttempt.token }}</strong>
-            otomatis direlasikan ke data siswa pemilik NISN <strong class="mono">{{ lastAttempt.nisn }}</strong>.
+          <template v-if="resultAttempt.storage_mode === 'relasi_nisn'">
+            Nilai otomatis tercatat pada siswa pemilik NISN <strong class="mono">{{ resultAttempt.submitted_nisn }}</strong>
+            sebagai nilai <strong style="text-transform:uppercase">{{ activeExam.assessment_type }}</strong>.
           </template>
           <template v-else>
-            Karena NISN tidak diisi, skor <strong>{{ lastAttempt.score }}</strong> untuk token
-            <strong class="mono">{{ lastAttempt.token }}</strong> disimpan dalam daftar <strong>Nilai Umum</strong> atas nama
-            <strong>{{ lastAttempt.studentName }}</strong>.
+            Disimpan dalam daftar Nilai Umum atas nama <strong>{{ resultAttempt.participant_name }}</strong>.
           </template>
         </small>
       </div>
 
+      <!-- PAPAN PERINGKAT / LEADERBOARD -->
+      <div v-if="resultLeaderboard" class="sd-leaderboard-card">
+        <div class="sd-lb-head">
+          <div>
+            <strong>Papan Peringkat</strong>
+            <div class="sd-hint">{{ resultLeaderboard.total_participants }} peserta telah menyelesaikan ujian</div>
+          </div>
+          <span v-if="resultLeaderboard.self" class="sd-pill" data-tone="blue">
+            Peringkatmu: #{{ resultLeaderboard.self.rank }}
+          </span>
+        </div>
+
+        <div class="sd-lb-list">
+          <div
+            v-for="row in resultLeaderboard.top"
+            :key="row.attempt_code"
+            class="sd-lb-row"
+            :class="{ 'is-self': row.is_self }"
+          >
+            <div class="sd-lb-left">
+              <span class="sd-lb-rank" :class="`rank-${row.rank}`">#{{ row.rank }}</span>
+              <div>
+                <strong>{{ row.participant_name }}</strong>
+                <div class="sd-hint">{{ formatDuration(row.duration_seconds) }} · {{ row.storage_mode === 'relasi_nisn' ? 'NISN' : 'Umum' }}</div>
+              </div>
+            </div>
+            <strong class="sd-lb-score mono">{{ Math.round(row.score) }}</strong>
+          </div>
+        </div>
+      </div>
+
       <div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap">
         <button type="button" class="btn-big-secondary" @click="showAnswers = !showAnswers">
-          {{ showAnswers ? 'Tutup Pembahasan' : 'Lihat Jawaban Benar' }}
+          {{ showAnswers ? 'Tutup Pembahasan' : 'Lihat Pembahasan' }}
         </button>
         <button type="button" class="btn-big-primary" @click="backToStart">Masukkan Token Lain</button>
       </div>
 
       <div v-if="showAnswers" style="display:grid;gap:10px">
         <div
-          v-for="q in questions"
-          :key="q.id"
+          v-for="item in reviewItems"
+          :key="item.attempt_answer_id"
           style="background:#fff;border:2px solid var(--border-soft);border-radius:16px;padding:14px 16px;display:grid;gap:6px"
         >
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-              <strong>Soal #{{ q.order }}</strong>
-              <span class="sd-type-chip">{{ questionTypeLabels[q.type] }}</span>
+              <strong>Soal #{{ item.display_order }}</strong>
+              <span class="sd-type-chip">{{ questionTypeLabels[item.question_type as SdQuestionType] || item.question_type }}</span>
             </div>
-            <span class="sd-pill" :data-tone="evaluateQuestion(q).tone">
-              {{ evaluateQuestion(q).badgeText }}
+            <span
+              class="sd-pill"
+              :data-tone="item.question_type === 'uraian' && item.teacher_score === null ? 'lavender' : item.is_correct ? 'mint' : 'pink'"
+            >
+              {{
+                item.question_type === 'uraian'
+                  ? item.teacher_score !== null
+                    ? `Nilai Guru: ${item.teacher_score}/${item.max_points}`
+                    : 'Menunggu Guru'
+                  : item.is_correct
+                    ? 'Benar!'
+                    : `Poin ${item.earned_points}/${item.max_points}`
+              }}
             </span>
           </div>
-          <div style="font-size:14.5px;font-weight:600">{{ q.questionText }}</div>
-          <div v-if="q.type === 'uraian'" class="sd-review-note">
-            <div><strong>Jawabanmu:</strong> {{ answers[q.id]?.essay?.trim() || '(Belum diisi)' }}</div>
-            <div v-if="q.rubricGuide" style="margin-top:4px;color:var(--ink-secondary)">{{ q.rubricGuide }}</div>
-          </div>
-          <div v-else-if="q.type === 'jawaban_singkat'" class="sd-review-note">
-            <strong>Jawabanmu:</strong> {{ answers[q.id]?.text?.trim() || '(Belum diisi)' }}
-          </div>
-          <div v-else-if="q.type === 'benar_salah_stimulus'" class="sd-review-note">
-            <div v-for="(it, idx) in q.stimulusItems || []" :key="it.id">
-              {{ idx + 1 }}. {{ it.statement }} →
-              <strong>Kamu: {{ answers[q.id]?.stimulus?.[it.id] || '-' }}</strong> (Kunci: {{ it.correct }})
-            </div>
-          </div>
-          <small style="color:var(--ink-secondary);font-size:13.5px">{{ q.friendlyTip }}</small>
+          <div class="sd-review-question q-rich-content" style="font-size:14.5px;font-weight:600" v-html="sanitizeRichHtml(item.question_text)" />
+          <div v-if="item.friendly_tip" class="sd-review-tip q-rich-content" style="color:var(--ink-secondary);font-size:13.5px" v-html="sanitizeRichHtml(item.friendly_tip)" />
         </div>
       </div>
     </section>

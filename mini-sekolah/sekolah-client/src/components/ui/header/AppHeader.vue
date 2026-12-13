@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { Bell, CheckCheck, CircleHelp, Lock, PanelLeft, Search, SlidersHorizontal, X } from 'lucide-vue-next';
+import { Bell, CheckCheck, PanelLeft, Search, SlidersHorizontal, X } from 'lucide-vue-next';
 import type { AssignedRole, DynamicMenuItem } from '@/lib/api';
 import { activeHeaderCreateActions } from '@/lib/headerActions';
 import { activeHeaderSearch, clearHeaderAdvancedValues } from '@/lib/headerSearch';
 import { activeHeaderWidgets, closeWidgetDrawer, widgetDrawerOpen } from '@/lib/headerWidgets';
 import { flattenNavigableMenus } from '@/lib/menuIcons';
-import AboutAppModal from './AboutAppModal.vue';
 import HeaderCreateMenu from './HeaderCreateMenu.vue';
 import RightWidgetDrawer from './RightWidgetDrawer.vue';
 import RoleSwitcher from './RoleSwitcher.vue';
@@ -24,30 +23,22 @@ export interface HeaderNotification {
 const props = withDefaults(
   defineProps<{
     appName?: string;
-    appVersion?: string;
     menus?: DynamicMenuItem[];
     roleLabel?: string;
-    licenseSummary?: string;
     activeRoleId?: number | null;
     assignedRoles?: AssignedRole[];
     switchingRole?: boolean;
     sidebarCollapsed?: boolean;
-    printLocked?: boolean;
-    printLockReason?: string;
     notifications?: HeaderNotification[];
   }>(),
   {
     appName: 'Sekolah Client',
-    appVersion: '0.1.0',
     menus: () => [],
     roleLabel: '',
-    licenseSummary: 'Lisensi ES256',
     activeRoleId: null,
     assignedRoles: () => [],
     switchingRole: false,
     sidebarCollapsed: false,
-    printLocked: false,
-    printLockReason: '',
     notifications: () => [],
   },
 );
@@ -57,7 +48,6 @@ const emit = defineEmits<{
   clickNotification: [item: HeaderNotification];
   toggleSidebar: [];
   selectRole: [roleId: number];
-  openLicense: [];
 }>();
 
 const route = useRoute();
@@ -68,7 +58,9 @@ const searchInputRef = ref<HTMLInputElement | null>(null);
 const mobileSearchBtnRef = ref<HTMLElement | null>(null);
 const notifOpen = ref(false);
 const notifMenuRef = ref<HTMLElement | null>(null);
-const aboutOpen = ref(false);
+const roleSwitcherRef = ref<{ openModal: () => void } | null>(null);
+
+const canSwitchRoles = computed(() => props.assignedRoles.length > 1);
 
 const createActions = computed(() => activeHeaderCreateActions.value);
 const widgets = computed(() => activeHeaderWidgets.value);
@@ -154,11 +146,6 @@ function toggleNotifMenu() {
   if (notifOpen.value) closeAllPopovers('notif');
 }
 
-function openAboutModal() {
-  closeAllPopovers();
-  aboutOpen.value = true;
-}
-
 function handleNotifClick(item: HeaderNotification) {
   emit('clickNotification', item);
   notifOpen.value = false;
@@ -214,6 +201,7 @@ onUnmounted(() => {
       </button>
 
       <RoleSwitcher
+        ref="roleSwitcherRef"
         :active-role-id="activeRoleId"
         :assigned-roles="assignedRoles"
         :switching="switchingRole"
@@ -389,22 +377,20 @@ onUnmounted(() => {
         <span class="topbar-divider" aria-hidden="true" />
       </template>
 
-      <span v-if="roleLabel" class="topbar-role-chip" :title="`Peran aktif: ${roleLabel}`">
+      <button
+        v-if="roleLabel && canSwitchRoles"
+        type="button"
+        class="topbar-role-chip is-interactive"
+        :title="`Peran aktif: ${roleLabel} (Klik untuk ganti hak akses)`"
+        @click="roleSwitcherRef?.openModal()"
+      >
+        <span class="topbar-role-dot" aria-hidden="true" />
+        <span class="topbar-role-text">{{ roleLabel }}</span>
+      </button>
+      <span v-else-if="roleLabel" class="topbar-role-chip" :title="`Peran aktif: ${roleLabel}`">
         <span class="topbar-role-dot" aria-hidden="true" />
         <span class="topbar-role-text">{{ roleLabel }}</span>
       </span>
-
-      <button
-        v-if="printLocked"
-        type="button"
-        class="notion-icon-btn"
-        style="color:#be123c;background:#fff1f2;border-color:#fecdd3"
-        :aria-label="`Print Lock Aktif: ${printLockReason}`"
-        :title="`Print Lock Aktif: ${printLockReason}`"
-        @click="emit('openLicense')"
-      >
-        <Lock :size="16" />
-      </button>
 
       <div ref="notifMenuRef" class="notif-menu">
         <button
@@ -460,17 +446,6 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
-
-      <button
-        type="button"
-        class="notion-icon-btn"
-        :class="{ 'is-active': aboutOpen }"
-        aria-label="Tentang Aplikasi"
-        title="Tentang Aplikasi"
-        @click="openAboutModal"
-      >
-        <CircleHelp :size="16" />
-      </button>
     </div>
 
     <RightWidgetDrawer
@@ -478,15 +453,6 @@ onUnmounted(() => {
       :page-title="activePageTitle"
       :widgets="widgets"
       @close="closeWidgetDrawer"
-    />
-
-    <AboutAppModal
-      :open="aboutOpen"
-      :app-name="appName"
-      :app-version="appVersion"
-      :role-label="roleLabel"
-      :license-summary="licenseSummary"
-      @close="aboutOpen = false"
     />
   </header>
 </template>

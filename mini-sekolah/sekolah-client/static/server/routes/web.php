@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\Academic\Controllers\AcademicController;
+use Modules\Academic\Controllers\ExamController;
 use Modules\Academic\Controllers\PublicPortalController;
 use Modules\Academic\Controllers\ServiceCatalogController;
 use Modules\Auth\Controllers\AuthController;
@@ -28,9 +29,13 @@ Route::prefix('api')->group(function () {
         Route::get('/school-profile', [PublicPortalController::class, 'schoolProfile']);
         Route::post('/ppdb-inquiry', [PublicPortalController::class, 'ppdbInquiry']);
         Route::get('/exams', [PublicPortalController::class, 'exams']);
+        Route::get('/exams/lookup', [PublicPortalController::class, 'examLookup']);
         Route::post('/exams/login', [PublicPortalController::class, 'examLogin']);
         Route::post('/exams/attempts/{attemptCode}/answer', [PublicPortalController::class, 'saveExamAnswer']);
+        Route::post('/exams/attempts/{attemptCode}/advance', [PublicPortalController::class, 'advanceExamQuestion']);
         Route::post('/exams/attempts/{attemptCode}/submit', [PublicPortalController::class, 'submitExam']);
+        Route::get('/exams/attempts/{attemptCode}/leaderboard', [PublicPortalController::class, 'examLeaderboard']);
+        Route::get('/question-media/{filename}', [ExamController::class, 'serveQuestionMedia'])->where('filename', '[A-Za-z0-9._-]+');
         Route::post('/kiosk-lookup', [QueueController::class, 'publicKioskLookup']);
         Route::post('/kiosk-verify', [QueueController::class, 'publicKioskVerify']);
         Route::post('/kiosk-take', [QueueController::class, 'publicKioskTake']);
@@ -94,9 +99,25 @@ Route::prefix('api')->group(function () {
         Route::post('/academic/sessions', [AcademicController::class, 'storeClassSession'])->middleware('permission:academic.grade');
         Route::post('/academic/assessments', [AcademicController::class, 'storeAssessment'])->middleware('permission:academic.grade');
         Route::post('/academic/counseling-notes', [AcademicController::class, 'storeCounselingNote'])->middleware('permission:academic.grade');
-        Route::get('/academic/exams', [AcademicController::class, 'exams'])->middleware('permission:academic.view');
-        Route::post('/academic/exams', [AcademicController::class, 'storeExam'])->middleware('permission:academic.grade');
-        Route::post('/academic/exams/{exam}/questions', [AcademicController::class, 'storeExamQuestion'])->middleware('permission:academic.grade');
+        Route::get('/academic/question-bank', [ExamController::class, 'questionBank'])->middleware('permission:academic.view');
+        Route::post('/academic/question-bank', [ExamController::class, 'storeBankQuestion'])->middleware('permission:academic.grade');
+        Route::post('/academic/question-media', [ExamController::class, 'uploadQuestionMedia'])->middleware('permission:academic.grade');
+        Route::patch('/academic/question-bank/{question}', [ExamController::class, 'updateBankQuestion'])->middleware('permission:academic.grade');
+        Route::delete('/academic/question-bank/{question}', [ExamController::class, 'destroyBankQuestion'])->middleware('permission:academic.grade');
+
+        Route::get('/academic/exams', [ExamController::class, 'exams'])->middleware('permission:academic.view');
+        Route::post('/academic/exams', [ExamController::class, 'storeExam'])->middleware('permission:academic.grade');
+        Route::patch('/academic/exams/{exam}', [ExamController::class, 'updateExam'])->middleware('permission:academic.grade');
+        Route::delete('/academic/exams/{exam}', [ExamController::class, 'destroyExam'])->middleware('permission:academic.grade');
+        Route::post('/academic/exams/{exam}/items', [ExamController::class, 'attachQuestion'])->middleware('permission:academic.grade');
+        Route::put('/academic/exams/{exam}/builder-sync', [ExamController::class, 'syncBuilder'])->middleware('permission:academic.grade');
+        Route::post('/academic/exams/{exam}/equalize-points', [ExamController::class, 'equalizePoints'])->middleware('permission:academic.grade');
+        Route::patch('/academic/exams/{exam}/items/{item}', [ExamController::class, 'updateExamItem'])->middleware('permission:academic.grade');
+        Route::delete('/academic/exams/{exam}/items/{item}', [ExamController::class, 'detachQuestion'])->middleware('permission:academic.grade');
+        Route::get('/academic/exams/{exam}/attempts', [ExamController::class, 'attempts'])->middleware('permission:academic.view');
+        Route::get('/academic/exams/{exam}/analysis', [ExamController::class, 'analysis'])->middleware('permission:academic.view');
+        Route::post('/academic/exam-attempts/{attempt}/grade-essays', [ExamController::class, 'gradeEssays'])->middleware('permission:academic.grade');
+        Route::post('/academic/exams/{exam}/sync-assessments', [ExamController::class, 'syncAssessments'])->middleware('permission:academic.grade');
 
         // Master Layanan Akademik, Surat & Ekstrakurikuler
         Route::get('/services', [ServiceCatalogController::class, 'index'])->middleware('permission:academic.view');

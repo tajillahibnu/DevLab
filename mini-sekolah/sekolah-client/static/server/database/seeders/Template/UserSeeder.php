@@ -26,6 +26,8 @@ class UserSeeder extends Seeder
             ['HRD Kepegawaian', 'hrd', 'hrd@sman1harapan.sch.id', SchoolRbac::ROLE_HRD],
         ];
 
+        $allRoleIds = Role::where('is_active', true)->pluck('id')->all();
+
         foreach ($accounts as [$name, $username, $email, $roleSlug]) {
             $role = Role::where('slug', $roleSlug)->first();
             $user = User::updateOrCreate(
@@ -40,6 +42,14 @@ class UserSeeder extends Seeder
                 ]
             );
             $rbac->syncUserDefaultRole($user);
+
+            if ($roleSlug === SchoolRbac::ROLE_SUPERADMIN && $role && count($allRoleIds) > 0) {
+                $payload = [];
+                foreach ($allRoleIds as $rid) {
+                    $payload[$rid] = ['is_primary' => ((int) $rid === (int) $role->id)];
+                }
+                $user->roles()->sync($payload);
+            }
         }
     }
 }

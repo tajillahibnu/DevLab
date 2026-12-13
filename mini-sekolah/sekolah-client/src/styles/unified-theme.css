@@ -58,7 +58,7 @@ aside {
   border-radius: 6px;
 }
 
-/* Minimalist Sidebar Footer (Keluar dari Sesi) */
+/* Minimalist Sidebar Footer (Keluar dari Sesi + Utilitas Kanan) */
 .brand {
   margin-top: auto;
   display: flex;
@@ -68,8 +68,17 @@ aside {
   border-top: 1px solid var(--border-soft);
 }
 
-.aside-logout-row {
+.aside-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   width: 100%;
+}
+
+.aside-logout-row {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -90,7 +99,52 @@ aside {
   color: #be2b55;
 }
 
+.aside-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.aside-footer-icon-btn {
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-secondary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s;
+}
+
+.aside-footer-icon-btn:hover,
+.aside-footer-icon-btn.is-active {
+  background: rgba(24, 56, 79, .07);
+  color: var(--ink-primary);
+}
+
+.aside-footer-icon-btn.is-lock {
+  color: #be123c;
+  background: #fff1f2;
+  border-color: #fecdd3;
+}
+
+.aside-footer-icon-btn.is-lock:hover {
+  background: #ffe4e6;
+  border-color: #fda4af;
+}
+
+.shell.is-collapsed .aside-footer-bar,
+.shell.is-collapsed .aside-footer-actions {
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
 .shell.is-collapsed .aside-logout-row {
+  width: 100%;
   justify-content: center;
   padding: 9px;
 }
@@ -616,6 +670,16 @@ aside {
   font-weight: 700;
   white-space: nowrap;
   max-width: 170px;
+}
+
+.topbar-role-chip.is-interactive {
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+
+.topbar-role-chip.is-interactive:hover {
+  background: #eff6ff;
+  border-color: #bfdbfe;
 }
 
 .topbar-role-dot {
@@ -3037,20 +3101,20 @@ aside {
     display: none;
   }
 
-  .tbl-card {
+  .tbl-card:has(.m-card-list) {
     border: 0;
     background: transparent;
     box-shadow: none;
     overflow: visible;
   }
 
-  .tbl-card-head {
+  .tbl-card:has(.m-card-list) .tbl-card-head {
     border: 1px solid var(--border-soft);
     border-radius: 4px 4px 0 0;
     background: var(--bg-surface);
   }
 
-  .tbl-filter-bar {
+  .tbl-card:has(.m-card-list) .tbl-filter-bar {
     border-left: 1px solid var(--border-soft);
     border-right: 1px solid var(--border-soft);
     border-bottom: 1px solid var(--border-soft);
@@ -3065,13 +3129,18 @@ aside {
     background: transparent;
   }
 
-  .tbl-scroll-box {
+  .tbl-card:has(.m-card-list) .tbl-scroll-box {
     max-height: none;
     overflow: visible;
     background: transparent;
   }
 
-  .tbl-scroll-footer {
+  .tbl-card:not(:has(.m-card-list)) .tbl-scroll-box {
+    max-height: none;
+    overflow-x: auto;
+  }
+
+  .tbl-card:has(.m-card-list) .tbl-scroll-footer {
     margin-top: 8px;
     border: 1px solid var(--border-soft);
     border-radius: 4px;
